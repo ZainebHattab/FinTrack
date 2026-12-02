@@ -95,3 +95,31 @@ Success messages use the `success` level (Bootstrap class `alert-success`). Erro
 
 - The names in this file will not change without a PR.
 - Until my views are merged, your templates can be tested by pointing a temporary view at them, but don't commit that view.
+## Accounts (Days 4-5)
+
+All pages need login. A user only sees their own accounts (someone else's account gives a 404).
+
+| Page | URL name | Path | Template |
+|---|---|---|---|
+| List | `account_list` | `/accounts/` | `templates/accounts/account_list.html` |
+| Create | `account_create` | `/accounts/new/` | `templates/accounts/account_form.html` |
+| Edit | `account_update` | `/accounts/<int:pk>/edit/` | `templates/accounts/account_form.html` |
+| Delete (confirmation) | `account_delete` | `/accounts/<int:pk>/delete/` | `templates/accounts/account_confirm_delete.html` |
+
+No namespaces. Redirect after create, edit and delete: `account_list`, with a success message.
+
+### List
+- Context: `accounts` (only the user's own, ordered by name). For each `account`: `account.name`, `account.get_type_display`, `account.currency`, `account.balance` (computed, never stored; a number with 2 decimals).
+- Empty list: show an empty state with a link to `account_create`.
+- Each row links to `account_update` and `account_delete`.
+
+### Create and edit (same template)
+- Context: `form`, and `account` (`None` when creating, the account when editing).
+- Fields: `name` (text), `type` (select: Cash, Bank account, Savings, Card), `currency` (select: TND, EUR, USD, default TND), `initial_balance` (number, 2 decimals, can be negative, default 0).
+- Use `{{ form.field_name }}`; classes are already added.
+- Form action: leave empty (posts to the same URL).
+
+### Delete
+- Context: `account`.
+- Confirmation page with a `<form method="post">` and `{% csrf_token %}`; a "Cancel" link goes to `account_list`.
+- Warning text: deleting an account also deletes its transactions.

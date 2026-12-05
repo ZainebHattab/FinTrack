@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-4">
+        <div class="card ft-card">
+            <div class="card-body">
+                <h2 class="ft-title mb-1">Welcome back</h2>
+                <p class="ft-subtitle mb-4">Log in to see your accounts.</p>
+
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ next }}">
+                    {{ form.non_field_errors }}
+
+                    <div class="mb-3">
+                        {{ form.username.label_tag }}
+                        {{ form.username }}
+                        {{ form.username.errors }}
+                    </div>
+                    <div class="mb-3">
+                        {{ form.password.label_tag }}
+                        {{ form.password }}
+                        {{ form.password.errors }}
+                    </div>
+
+                    <button type="submit" class="btn btn-ft w-100 mt-2">Log in</button>
+                </form>
+
+                <p class="text-center mt-4 mb-1">
+                    <a href="{% url 'password_reset' %}">Forgot your password?</a>
+                </p>
+                <p class="text-center mb-0">
+                    No account yet? <a href="{% url 'register' %}">Create one</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

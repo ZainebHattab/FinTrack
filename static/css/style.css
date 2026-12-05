@@ -1,0 +1,106 @@
+:root {
+    --ft-navy: #0f2a43;
+    --ft-green: #1faa73;
+    --ft-green-dark: #178a5d;
+    --ft-bg: #f4f7fa;
+    --ft-text: #2b3a4a;
+}
+
+body {
+    background-color: var(--ft-bg);
+    color: var(--ft-text);
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* Navbar */
+.ft-navbar {
+    background-color: var(--ft-navy);
+}
+
+.ft-navbar .navbar-brand {
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.ft-navbar .navbar-brand span {
+    color: var(--ft-green);
+}
+
+/* Cards */
+.ft-card {
+    border: none;
+    border-radius: 16px;
+    box-shadow: 0 8px 24px rgba(15, 42, 67, 0.08);
+}
+
+.ft-card .card-body {
+    padding: 2rem;
+}
+
+.ft-title {
+    color: var(--ft-navy);
+    font-weight: 700;
+}
+
+.ft-subtitle {
+    color: #6c7a89;
+}
+
+/* Buttons */
+.btn-ft {
+    background-color: var(--ft-green);
+    border-color: var(--ft-green);
+    color: #fff;
+    font-weight: 600;
+    border-radius: 10px;
+    padding: 0.6rem 1.2rem;
+}
+
+.btn-ft:hover,
+.btn-ft:focus {
+    background-color: var(--ft-green-dark);
+    border-color: var(--ft-green-dark);
+    color: #fff;
+}
+
+/* Form inputs */
+.form-control,
+.form-select {
+    border-radius: 10px;
+    padding: 0.6rem 0.9rem;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--ft-green);
+    box-shadow: 0 0 0 0.2rem rgba(31, 170, 115, 0.2);
+}
+
+label {
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+}
+
+/* Field errors */
+.errorlist {
+    list-style: none;
+    padding: 0;
+    margin: 0.3rem 0 0;
+    color: #dc3545;
+    font-size: 0.875rem;
+}
+
+/* Links */
+a {
+    color: var(--ft-green-dark);
+}
+
+a:hover {
+    color: var(--ft-navy);
+}
+
+/* Footer */
+.ft-footer {
+    color: #8a97a5;
+    font-size: 0.875rem;
+}

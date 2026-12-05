@@ -207,3 +207,67 @@ No detail page.
 
 ### Not in this task
 Monthly budgets, dashboard charts, CSV import/export (later days; they will get their own sections).
+
+## Budgets and alerts (Days 8-9)
+
+All pages need login. A user only sees their own budgets and alerts (someone else's gives a 404). Prefix `/budgets/`. No namespaces.
+
+| Page | URL name | Path | Template | Method |
+|---|---|---|---|---|
+| Budget list | `budget_list` | `/budgets/` | `templates/budgets/budget_list.html` | GET |
+| Create | `budget_create` | `/budgets/new/` | `templates/budgets/budget_form.html` | GET, POST |
+| Edit | `budget_update` | `/budgets/<int:pk>/edit/` | `templates/budgets/budget_form.html` | GET, POST |
+| Delete (confirmation) | `budget_delete` | `/budgets/<int:pk>/delete/` | `templates/budgets/budget_confirm_delete.html` | GET, POST |
+| Alert list | `alert_list` | `/budgets/alerts/` | `templates/budgets/alert_list.html` | GET |
+| Mark one alert read | `alert_mark_read` | `/budgets/alerts/<int:pk>/read/` | none (redirects to `alert_list`) | POST |
+| Mark all alerts read | `alert_mark_all_read` | `/budgets/alerts/read-all/` | none (redirects to `alert_list`) | POST |
+
+Redirect after create, edit and delete: `budget_list`, with the success messages "Budget created.", "Budget updated.", "Budget deleted.".
+
+### Rules
+
+- A budget is for one expense category, one month and one currency. Only transactions of the user's accounts **in the budget's currency**, in that category and that month, count as spent. Amounts of different currencies are never added.
+- One budget per user + category + month + currency. A duplicate shows a form error in `form.non_field_errors`.
+- Spent is always computed from transactions, never stored.
+- Alerts are raised at 80% and 100% of the limit and follow the current state: if spending drops back under a threshold (transaction edited or deleted), that alert disappears.
+
+### Global context (every template)
+
+- `unread_alerts_count` (integer, 0 for anonymous users). Use it for a badge on the navbar link to `alert_list`.
+
+### List
+- Context: `budgets` (only the user's own, for the selected month, ordered by category name), `month` (date, 1st of the selected month, default = current month), `prev_month` and `next_month` (strings `YYYY-MM`).
+- Month navigation: links to `?month=YYYY-MM`.
+- For each `budget`:
+  - `budget.category.name`, `budget.currency`, `budget.limit_amount` (2 decimals)
+  - `budget.spent` and `budget.remaining` (2 decimals; remaining can be negative)
+  - `budget.percent` (integer, can be above 100)
+  - `budget.bar_percent` (integer, 0 to 100, for the progress bar width)
+  - `budget.status`: `ok` (< 80%), `warning` (80% to 99%), `exceeded` (>= 100%). Suggested mapping: `bg-success`, `bg-warning`, `bg-danger`.
+- Empty list: empty state with a link to `budget_create`.
+- Each row links to `budget_update` and `budget_delete`.
+
+### Create and edit (same template)
+- Context: `form`, and `budget` (`None` when creating).
+- Fields:
+
+| Field | Type | Required | Widget | Notes |
+|---|---|---|---|---|
+| `category` | choice | yes | select | only the user's own **expense** categories |
+| `month` | month | yes | month input (`type="month"`) | sent and displayed as `YYYY-MM` |
+| `currency` | choice | yes | select | `TND`, `EUR`, `USD`; default = profile currency |
+| `limit_amount` | decimal | yes | number input | 2 decimals, must be > 0 |
+
+- Use `{{ form.field_name }}`; classes are already added. Form action: leave empty.
+
+### Delete
+- Context: `budget`. Confirmation page with `<form method="post">` and `{% csrf_token %}`; "Cancel" link goes to `budget_list`.
+- Warning text: deleting a budget also deletes its alerts.
+
+### Alert list
+- Context: `alerts` (only the user's own, newest first).
+- For each `alert`: `alert.message` (ready-to-display text), `alert.threshold` (80 or 100), `alert.is_read`, `alert.created_at`, `alert.budget.category.name`.
+- Unread alerts should stand out. Threshold 80 = warning style, 100 = danger style.
+- Each unread alert has a small form `<form method="post" action="{% url 'alert_mark_read' alert.pk %}">{% csrf_token %}<button>Mark as read</button></form>`.
+- One more form posting to `alert_mark_all_read` ("Mark all as read").
+- Empty list: empty state text.

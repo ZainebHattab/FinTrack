@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 
 from users.models import Profile
-
+from django.db.models import Case, DecimalField, F, Sum, When
 
 class Account(models.Model):
     class Type(models.TextChoices):
@@ -50,3 +50,17 @@ class Account(models.Model):
         return (self.initial_balance + self.transactions_total()).quantize(
             Decimal("0.01")
         )
+    def transactions_total(self):
+        """Net sum of this account's transactions: income adds, expense subtracts."""
+        from transactions.models import Category
+
+        total = self.transactions.aggregate(
+            total=Sum(
+                Case(
+                    When(category__type=Category.Type.INCOME, then=F("amount")),
+                    When(category__type=Category.Type.EXPENSE, then=-F("amount")),
+                    output_field=DecimalField(max_digits=12, decimal_places=2),
+                )
+            )
+        )["total"]
+        return total or Decimal("0.00")

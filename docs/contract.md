@@ -123,67 +123,87 @@ No namespaces. Redirect after create, edit and delete: `account_list`, with a su
 - Context: `account`.
 - Confirmation page with a `<form method="post">` and `{% csrf_token %}`; a "Cancel" link goes to `account_list`.
 - Warning text: deleting an account also deletes its transactions.
-## Transactions (app `transactions`)
 
-All pages require login. Other users' objects return 404. No namespaces.
+## Transactions (Days 6-7)
+
+All pages need login. A user only sees their own categories and transactions (someone else's gives a 404). No namespaces. Redirect after create, edit and delete: the matching list page, with a success message.
 
 ### Categories
 
-Each user owns their categories. Defaults are created at signup.
+Each user owns their categories. These defaults are created at signup (and for existing users by a migration):
 - Income: Allowance, Salary, Scholarship, Gift, Other
 - Expense: Food, Transport, Housing, Education, Health, Entertainment, Shopping, Other
 
-| Page | URL | URL name | Template |
+| Page | URL name | Path | Template |
 |---|---|---|---|
-| List | `/categories/` | `category_list` | `transactions/category_list.html` |
-| Create | `/categories/new/` | `category_create` | `transactions/category_form.html` |
-| Edit | `/categories/<int:pk>/edit/` | `category_update` | `transactions/category_form.html` |
-| Delete | `/categories/<int:pk>/delete/` | `category_delete` | `transactions/category_confirm_delete.html` |
+| List | `category_list` | `/categories/` | `templates/transactions/category_list.html` |
+| Create | `category_create` | `/categories/new/` | `templates/transactions/category_form.html` |
+| Edit | `category_update` | `/categories/<int:pk>/edit/` | `templates/transactions/category_form.html` |
+| Delete (confirmation) | `category_delete` | `/categories/<int:pk>/delete/` | `templates/transactions/category_confirm_delete.html` |
 
-- Success URL for all: `category_list`.
-- Forms:
-  - Create: `name`, `type` (`income`/`expense`).
-  - Edit: `name` only; `type` is read-only after creation.
-- Duplicate (name, type) for the same user gives a form error on `name`.
-- Delete is refused if the category has transactions. The user is redirected to `category_list` with an error message.
-- Context:
-  - `category_list`: `categories` (all of the user's categories, ordered by type then name). Each has `name`, `type`, `get_type_display`.
-  - Form pages: `form`. Edit and delete also get `object` / `category`.
+#### List
+- Context: `categories` (the user's own, ordered by type then name). For each `category`: `category.name`, `category.type`, `category.get_type_display`.
+- Each row links to `category_update` and `category_delete`; the page links to `category_create`.
+
+#### Create and edit (same template)
+- Context: `form`, and `category` (`None` when creating, the category when editing).
+- Create fields: `name` (text), `type` (select: Income, Expense).
+- Edit field: `name` only. The type is not editable; display it with `{{ category.get_type_display }}`.
+- A duplicate name for the same type gives an error on `name`.
+- Use `{{ form.field_name }}`; classes are already added.
+- Form action: leave empty.
+
+#### Delete
+- Context: `category`.
+- Confirmation page with `<form method="post">` and `{% csrf_token %}`; "Cancel" links to `category_list`.
+- If the category has transactions, the deletion is refused: redirect to `category_list` with an `error` message.
 
 ### Transactions
 
-| Page | URL | URL name | Template |
+| Page | URL name | Path | Template |
 |---|---|---|---|
-| List | `/transactions/` | `transaction_list` | `transactions/transaction_list.html` |
-| Create | `/transactions/new/` | `transaction_create` | `transactions/transaction_form.html` |
-| Edit | `/transactions/<int:pk>/edit/` | `transaction_update` | `transactions/transaction_form.html` |
-| Delete | `/transactions/<int:pk>/delete/` | `transaction_delete` | `transactions/transaction_confirm_delete.html` |
+| List | `transaction_list` | `/transactions/` | `templates/transactions/transaction_list.html` |
+| Create | `transaction_create` | `/transactions/new/` | `templates/transactions/transaction_form.html` |
+| Edit | `transaction_update` | `/transactions/<int:pk>/edit/` | `templates/transactions/transaction_form.html` |
+| Delete (confirmation) | `transaction_delete` | `/transactions/<int:pk>/delete/` | `templates/transactions/transaction_confirm_delete.html` |
 
-- Success URL for all: `transaction_list`. There is no detail page.
-- Form fields (`TransactionForm`): `account`, `category`, `amount` (> 0), `date` (defaults to today, `type="date"` widget), `description` (optional, max 200).
-  - `account` offers only the user's accounts.
-  - `category` offers only the user's categories, labelled "Name (Income/Expense)".
-  - The sign comes from the category, so the form has no type field.
-- `transaction_create` accepts optional `?account=<id>` to preselect the account (ignored if not the user's).
+No detail page.
 
-**List filters (GET params, all optional, combinable):**
-`account` (id), `category` (id), `type` (`income`/`expense`), `date_from`, `date_to` (`YYYY-MM-DD`), `page`.
-- Invalid values show errors on `filter_form` and are not applied.
-- Ordering: newest date first.
-- Pagination: 20 per page.
+#### List
+- Context:
+  - `transactions`: rows of the current page, newest date first. For each `transaction`: `transaction.account.name`, `transaction.category.name`, `transaction.amount`, `transaction.currency`, `transaction.type` (`income` or `expense`), `transaction.get_type_display`, `transaction.date`, `transaction.description`.
+  - `filter_form`: bound to the GET params, fields `account`, `category`, `type`, `date_from`, `date_to`. Render it in a `<form method="get">`.
+  - `page_obj`, `paginator`, `is_paginated`: 20 per page.
+  - `querystring`: current GET params without `page`. Pagination link: `?{% if querystring %}{{ querystring }}&{% endif %}page={{ n }}`.
+  - `totals`: list of `{currency, income, expense, net}`, one item per currency among the filtered results, never mixed. Empty list when there are no results.
+- Filters (GET params, all optional, combinable): `account` (id), `category` (id), `type` (`income` / `expense`), `date_from`, `date_to` (`YYYY-MM-DD`), `page`.
+  - An invalid value shows an error on `filter_form` and is not applied.
+- Empty list: show an empty state with a link to `transaction_create`.
+- Each row links to `transaction_update` and `transaction_delete`.
 
-**Context for `transaction_list`:**
-- `transactions`: the current page's rows. Each has `account` (`.name`, `.currency`), `category` (`.name`), `amount`, `currency`, `type`, `date`, `description`.
-- `filter_form`: bound to GET. Fields `account`, `category`, `type`, `date_from`, `date_to`.
-- `page_obj`, `paginator`, `is_paginated`.
-- `querystring`: current GET params without `page`, for pagination links (`?{{ querystring }}&page=2`).
-- `totals`: a list of the filtered results' totals per currency, never mixed. Each item is `{currency, income, expense, net}`. Empty list if there are no results.
+#### Create and edit (same template)
+- Context: `form`, and `transaction` (`None` when creating, the transaction when editing).
+- Fields:
 
-**Context for form and delete pages:**
-- `form` (create, edit), `object` / `transaction` (edit, delete).
+| Field | Type | Required | Widget | Notes |
+|---|---|---|---|---|
+| `account` | choice | yes | select | only the user's accounts |
+| `category` | choice | yes | select | only the user's categories, labelled "Name (Income/Expense)" |
+| `amount` | decimal | yes | number input | 2 decimals, must be > 0 |
+| `date` | date | yes | date input | defaults to today |
+| `description` | text | no | text input | max 200 characters |
+
+- There is no type field: income or expense comes from the category.
+- `transaction_create` accepts `?account=<id>` to preselect the account (ignored if it isn't the user's).
+- Use `{{ form.field_name }}`; classes are already added (`form-select` for selects).
+- Form action: leave empty.
+
+#### Delete
+- Context: `transaction`.
+- Confirmation page with `<form method="post">` and `{% csrf_token %}`; "Cancel" links to `transaction_list`.
 
 ### Account balance
-`Account.balance` stays a computed property (initial balance + income − expense of the account's transactions). Deleting an account deletes its transactions.
+`account.balance` (see Accounts) now includes transactions: income adds, expense subtracts. The templates don't change. Deleting an account deletes its transactions (already in the warning text of the delete page).
 
-### Not in this task (planned)
-Monthly budgets per category, dashboard charts, CSV import/export.
+### Not in this task
+Monthly budgets, dashboard charts, CSV import/export (later days; they will get their own sections).

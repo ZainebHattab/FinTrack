@@ -7,7 +7,7 @@ from django.db.models import Sum
 
 from transactions.models import Category, Transaction
 from users.models import Profile
-
+from django.utils import timezone
 
 class Budget(models.Model):
     user = models.ForeignKey(
@@ -132,3 +132,82 @@ class Alert(models.Model):
             f"{b.category.name}: {self.threshold}% of your "
             f"{b.limit_amount} {b.currency} budget for {b.month:%B %Y} reached."
         )
+
+class SavingsGoal(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="goals",
+    )
+    name = models.CharField(max_length=100)
+    currency = models.CharField(
+        max_length=3,
+        choices=Profile.Currency.choices,
+        default=Profile.Currency.TND,
+    )
+    target_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    deadline = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def __str__(self):
+        return f"{self.name} ({self.currency})"
+
+    @property
+    def saved(self):
+        """Sum of the contributions, computed, never stored."""
+        total = self.contributions.aggregate(total=Sum("amount"))["total"]
+        return (total or Decimal("0.00")).quantize(Decimal("0.01"))
+
+    @property
+    def remaining(self):
+        """Never negative."""
+        return max(self.target_amount - self.saved, Decimal("0.00")).quantize(
+            Decimal("0.01")
+        )
+
+    @property
+    def percent(self):
+        """Integer, rounded down, can be above 100."""
+        return int(self.saved * 100 // self.target_amount)
+
+    @property
+    def bar_percent(self):
+        return min(self.percent, 100)
+
+    @property
+    def status(self):
+        if self.saved >= self.target_amount:
+            return "achieved"
+        if self.deadline and self.deadline < timezone.localdate():
+            return "overdue"
+        return "in_progress"
+
+
+class GoalContribution(models.Model):
+    # No user field: ownership is goal__user (same idea as Alert and Transaction).
+    # Amounts have no currency of their own: it is the goal's currency.
+    goal = models.ForeignKey(
+        SavingsGoal,
+        on_delete=models.CASCADE,
+        related_name="contributions",
+    )
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    date = models.DateField(default=timezone.localdate)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+    def __str__(self):
+        return f"{self.date} {self.amount} -> {self.goal}"

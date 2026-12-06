@@ -9,8 +9,12 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
-from .forms import BudgetForm
-from .models import Alert, Budget
+from django.views.generic import (
+    CreateView, DeleteView, DetailView, ListView, UpdateView,
+)
+
+from .forms import BudgetForm, GoalContributionForm, SavingsGoalForm
+from .models import Alert, Budget, GoalContribution, SavingsGoal
 
 
 class OwnBudgetsMixin(LoginRequiredMixin):
@@ -124,3 +128,100 @@ def alert_mark_all_read(request):
         is_read=True
     )
     return redirect("alert_list")
+
+# ---------- Savings goals ----------
+
+
+class OwnGoalsMixin(LoginRequiredMixin):
+    """Login required, and the queryset is always limited to request.user."""
+
+    def get_queryset(self):
+        return SavingsGoal.objects.filter(user=self.request.user)
+
+
+class GoalListView(OwnGoalsMixin, ListView):
+    template_name = "budgets/goal_list.html"
+    context_object_name = "goals"
+
+
+class GoalDetailView(OwnGoalsMixin, DetailView):
+    template_name = "budgets/goal_detail.html"
+    context_object_name = "goal"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["contributions"] = self.object.contributions.all()
+        context["form"] = GoalContributionForm()
+        return context
+
+
+class GoalCreateView(LoginRequiredMixin, BudgetFormKwargsMixin, CreateView):
+    model = SavingsGoal
+    form_class = SavingsGoalForm
+    template_name = "budgets/goal_form.html"
+    success_url = reverse_lazy("goal_list")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["goal"] = None
+        return context
+
+    def form_valid(self, form):
+        form.instance.user = self.request.user
+        response = super().form_valid(form)
+        messages.success(self.request, "Goal created.")
+        return response
+
+
+class GoalUpdateView(OwnGoalsMixin, BudgetFormKwargsMixin, UpdateView):
+    form_class = SavingsGoalForm
+    template_name = "budgets/goal_form.html"
+    context_object_name = "goal"
+    success_url = reverse_lazy("goal_list")
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        messages.success(self.request, "Goal updated.")
+        return response
+
+
+class GoalDeleteView(OwnGoalsMixin, DeleteView):
+    template_name = "budgets/goal_confirm_delete.html"
+    context_object_name = "goal"
+    success_url = reverse_lazy("goal_list")
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        messages.success(self.request, "Goal deleted.")
+        return response
+
+
+@login_required
+@require_POST
+def goal_contribute(request, pk):
+    goal = get_object_or_404(SavingsGoal, pk=pk, user=request.user)
+    form = GoalContributionForm(request.POST)
+    if form.is_valid():
+        contribution = form.save(commit=False)
+        contribution.goal = goal
+        contribution.save()
+        messages.success(request, "Contribution added.")
+    else:
+        messages.error(
+            request,
+            "Invalid contribution: the amount must be greater than 0 "
+            "(2 decimals) and the date must be valid.",
+        )
+    return redirect("goal_detail", pk=goal.pk)
+
+
+@login_required
+@require_POST
+def contribution_delete(request, pk):
+    contribution = get_object_or_404(
+        GoalContribution, pk=pk, goal__user=request.user
+    )
+    goal_pk = contribution.goal_id
+    contribution.delete()
+    messages.success(request, "Contribution deleted.")
+    return redirect("goal_detail", pk=goal_pk)

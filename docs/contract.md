@@ -271,3 +271,105 @@ Redirect after create, edit and delete: `budget_list`, with the success messages
 - Each unread alert has a small form `<form method="post" action="{% url 'alert_mark_read' alert.pk %}">{% csrf_token %}<button>Mark as read</button></form>`.
 - One more form posting to `alert_mark_all_read` ("Mark all as read").
 - Empty list: empty state text.
+## CSV import and export (Days 10-11)
+
+All pages need login. A user only exports and imports their own data. No namespaces.
+
+| Page | URL name | Path | Template | Method |
+|---|---|---|---|---|
+| Export | `transaction_export` | `/transactions/export/` | none (CSV download) | GET |
+| Import | `transaction_import` | `/transactions/import/` | `templates/transactions/transaction_import.html` | GET, POST |
+| Download the import template | `transaction_import_template` | `/transactions/import/template/` | none (CSV download) | GET |
+
+### Export
+- Takes the same GET params as `transaction_list` (`account`, `category`, `type`, `date_from`, `date_to`; `page` is ignored) and exports ALL filtered rows. An invalid filter value is ignored.
+- Add an "Export CSV" link on the transaction list: `<a href="{% url 'transaction_export' %}{% if querystring %}?{{ querystring }}{% endif %}">`.
+- File: `fintrack-transactions-YYYY-MM-DD.csv`, UTF-8 with BOM, header `date,account,category,type,amount,currency,description`.
+
+### Import
+- Add an "Import CSV" link on the transaction list and a link to `transaction_import_template` on the import page.
+- Context: `form`, `row_errors` (list of `{row, message}`, at most 50, empty if none), `row_errors_count` (total number of invalid rows).
+- The form needs `enctype="multipart/form-data"`.
+- Fields:
+
+| Field | Type | Required | Widget | Notes |
+|---|---|---|---|---|
+| `account` | choice | yes | select | only the user's accounts |
+| `category` | choice | yes | select | only the user's categories, labelled "Name (Income/Expense)" |
+| `file` | file | yes | file input | `.csv`, max 1 MB, max 1000 rows |
+
+- File format: UTF-8, comma-separated, header exactly `date,amount,description`.
+  - `date`: `YYYY-MM-DD`. `amount`: dot as decimal separator, at most 2 decimals, greater than 0. `description`: optional, max 200 characters.
+- Row numbers in errors are file line numbers (the header is row 1, the first data row is row 2).
+- All or nothing: if the file or any row is invalid, nothing is imported. The page is shown again (status 200) with `form.file.errors` / `form.non_field_errors` for file-level problems and `row_errors` for row problems. Display both.
+- On success: redirect to `transaction_list` with the success message "3 transactions imported." (or "1 transaction imported.").
+- Budget alerts are updated after the import.
+
+## Savings goals (Days 10-11)
+
+All pages need login. A user only sees their own goals (someone else's gives a 404). Prefix `/goals/`. No namespaces.
+
+| Page | URL name | Path | Template | Method |
+|---|---|---|---|---|
+| List | `goal_list` | `/goals/` | `templates/budgets/goal_list.html` | GET |
+| Create | `goal_create` | `/goals/new/` | `templates/budgets/goal_form.html` | GET, POST |
+| Detail | `goal_detail` | `/goals/<int:pk>/` | `templates/budgets/goal_detail.html` | GET |
+| Edit | `goal_update` | `/goals/<int:pk>/edit/` | `templates/budgets/goal_form.html` | GET, POST |
+| Delete (confirmation) | `goal_delete` | `/goals/<int:pk>/delete/` | `templates/budgets/goal_confirm_delete.html` | GET, POST |
+| Add a contribution | `goal_contribute` | `/goals/<int:pk>/contribute/` | none (redirects to `goal_detail`) | POST |
+| Delete a contribution | `contribution_delete` | `/goals/contributions/<int:pk>/delete/` | none (redirects to `goal_detail`) | POST |
+
+Redirect after create, edit and delete: `goal_list`, with the messages "Goal created.", "Goal updated.", "Goal deleted.".
+
+### Rules
+- A goal has one currency. Progress is the sum of its contributions. Nothing is stored except the contributions; progress is always computed. Amounts of different currencies are never added.
+
+### Computed values (for each `goal`)
+- `goal.name`, `goal.currency`, `goal.target_amount` (2 decimals), `goal.deadline` (a date or `None`).
+- `goal.saved`, `goal.remaining` (never negative) (2 decimals).
+- `goal.percent` (integer, can be above 100), `goal.bar_percent` (integer, 0 to 100, for the bar width).
+- `goal.status`: `in_progress`, `achieved` (saved >= target), `overdue` (deadline passed and not achieved). Suggested mapping: `bg-primary`, `bg-success`, `bg-danger`.
+
+### List
+- Context: `goals` (only the user's own, ordered by name). Empty list: empty state with a link to `goal_create`.
+- Each row links to `goal_detail`, `goal_update`, `goal_delete`.
+
+### Create and edit (same template)
+- Context: `form`, and `goal` (`None` when creating).
+- Fields:
+
+| Field | Type | Required | Widget | Notes |
+|---|---|---|---|---|
+| `name` | text | yes | text input | max 100 characters |
+| `currency` | choice | yes | select | `TND`, `EUR`, `USD`; default = profile currency |
+| `target_amount` | decimal | yes | number input | 2 decimals, must be > 0 |
+| `deadline` | date | no | date input | today or later (checked when set or changed) |
+
+- Use `{{ form.field_name }}`; classes are already added. Form action: leave empty.
+
+### Detail
+- Context: `goal` (with the computed values above), `contributions` (newest first; each has `amount`, `date`, `pk`), `form` (empty contribution form).
+- Contribution form: `<form method="post" action="{% url 'goal_contribute' goal.pk %}">` with `{% csrf_token %}`; fields `amount` (decimal, > 0) and `date` (date, defaults to today).
+- If the contribution is invalid, the user is redirected to `goal_detail` with an `error` message. On success: "Contribution added.".
+- Each contribution has a small POST form to `contribution_delete` ("Contribution deleted.").
+
+### Delete
+- Context: `goal`. Confirmation page with `<form method="post">` and `{% csrf_token %}`; "Cancel" goes to `goal_list`.
+- Warning text: deleting a goal also deletes its contributions.
+
+## Dashboard (Days 10-11)
+
+Needs login. Page `dashboard`, path `/dashboard/`, template `templates/transactions/dashboard.html`, GET only. Only the user's own data.
+
+### GET params (all optional)
+- `currency`: `TND`, `EUR` or `USD`. Default: the profile currency. `month`: `YYYY-MM`. Default: the current month. An invalid value falls back to the default (no error).
+
+### Context
+- `currency` (selected), `currencies` (currency codes of the user's accounts; the profile currency if there are none; use it for the selector).
+- `month` (date, 1st of the selected month), `prev_month`, `next_month` (strings `YYYY-MM`).
+- `summary`: `{income, expense, net}` for the selected month and currency (2 decimals).
+- Chart data, to use with `{{ x|json_script:"id" }}`. Numbers are plain numbers rounded to 2 decimals. An empty `labels` list means "no data": show an empty state.
+  - `spending_by_category`: `{labels: [category names], values: [amounts]}`. Expenses of the selected month and currency, biggest first.
+  - `monthly_trend`: `{labels: ["YYYY-MM", ...], income: [...], expense: [...]}`. The 6 months ending at the selected month, oldest first, months without data = 0.
+  - `balance_per_account`: `{labels: [account names], values: [balances]}`. Current balances of the user's accounts in the selected currency, ordered by name.
+- Amounts of different currencies are never mixed: everything is for the single selected currency.

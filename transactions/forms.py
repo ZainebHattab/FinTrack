@@ -4,7 +4,7 @@ from accounts.models import Account
 from users.forms import FormControlMixin
 
 from .models import Category, Transaction
-
+from .csvutils import CSVFileError, parse_transactions_csv
 
 class CategoryForm(FormControlMixin, forms.ModelForm):
     """Create: name + type. Edit: name only (the type is locked)."""
@@ -92,3 +92,34 @@ class TransactionFilterForm(FormControlMixin, forms.Form):
         if data.get("date_to"):
             queryset = queryset.filter(date__lte=data["date_to"])
         return queryset
+class TransactionImportForm(FormControlMixin, forms.Form):
+    """Account + category chosen here; the file only has date, amount, description."""
+
+    account = forms.ModelChoiceField(queryset=Account.objects.none())
+    category = forms.ModelChoiceField(queryset=Category.objects.none())
+    file = forms.FileField()
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["account"].queryset = Account.objects.filter(user=user)
+        self.fields["category"].queryset = Category.objects.filter(user=user)
+        self.rows, self.row_errors, self.row_errors_count = [], [], 0
+
+    def clean_file(self):
+        uploaded = self.cleaned_data["file"]
+        try:
+            self.rows, self.row_errors, self.row_errors_count = (
+                parse_transactions_csv(uploaded)
+            )
+        except CSVFileError as exc:
+            raise forms.ValidationError(str(exc))
+        return uploaded
+
+    def clean(self):
+        cleaned = super().clean()
+        if self.row_errors_count:
+            n = self.row_errors_count
+            raise forms.ValidationError(
+                f"{n} invalid row{'s' if n > 1 else ''} found. Nothing was imported."
+            )
+        return cleaned

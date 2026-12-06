@@ -1,3 +1,8 @@
+import csv
+import io
+from unittest.mock import patch
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 from datetime import date
 from decimal import Decimal
 
@@ -16,6 +21,8 @@ from accounts.models import Account
 from .defaults import DEFAULT_CATEGORIES
 from .forms import CategoryForm, TransactionForm
 from .models import Category, Transaction
+from budgets.models import Alert, Budget
+from .csvutils import safe_cell
 
 User = get_user_model()
 
@@ -50,6 +57,12 @@ PLACEHOLDER_TEMPLATES = [
                         "transactions/transaction_form.html": "{{ form.as_p }}",
                         "transactions/transaction_confirm_delete.html": (
                             "Delete {{ transaction.description }}?"
+                        ),
+                        "transactions/transaction_import.html": (
+                            "{{ form.non_field_errors }}{{ form.file.errors }}"
+                            "{% for e in row_errors %}"
+                            "Row {{ e.row }}: {{ e.message }}\n"
+                            "{% endfor %}"
                         ),
                     },
                 )
@@ -915,3 +928,406 @@ class AccountDeletionCascadeTests(ViewTestBase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Transaction.objects.count(), 0)
         self.assertTrue(Category.objects.filter(pk=self.food.pk).exists())
+
+# ------------------------------------------------------------ CSV export
+
+
+def csv_rows(response):
+    text = response.content.decode("utf-8-sig")
+    return list(csv.reader(io.StringIO(text, newline="")))
+
+
+class SafeCellTests(TestCase):
+    def test_dangerous_prefixes_are_neutralised(self):
+        for value in ("=1+1", "+1", "-1", "@SUM(A1)", "\tx", "\rx"):
+            with self.subTest(value=value):
+                self.assertEqual(safe_cell(value), "'" + value)
+
+    def test_normal_text_is_unchanged(self):
+        for value in ("Lunch", "a=b", "Café", "12.50", ""):
+            with self.subTest(value=value):
+                self.assertEqual(safe_cell(value), value)
+
+
+class TransactionExportTests(ViewTestBase):
+    def setUp(self):
+        super().setUp()
+        self.eur = make_account(self.alice, "Euro", currency="EUR")
+        make_tx(self.account, self.food, "10.00", date=date(2026, 1, 10), description="t1")
+        make_tx(self.account, self.allowance, "100.00", date=date(2026, 2, 10), description="t2")
+        make_tx(self.eur, self.food, "5.00", date=date(2026, 3, 10), description="t3")
+        make_tx(self.bob_account, self.bob_food, "999.00", description="bobs")
+
+    def export(self, **params):
+        response = self.client.get(reverse("transaction_export"), params)
+        self.assertEqual(response.status_code, 200)
+        return csv_rows(response)
+
+    def descriptions(self, **params):
+        return [row[6] for row in self.export(**params)[1:]]
+
+    def test_requires_login(self):
+        self.client.logout()
+        url = reverse("transaction_export")
+        response = self.client.get(url)
+        self.assertRedirects(
+            response, f"{reverse('login')}?next={url}", fetch_redirect_response=False
+        )
+
+    def test_post_not_allowed(self):
+        response = self.client.post(reverse("transaction_export"))
+        self.assertEqual(response.status_code, 405)
+
+    def test_download_headers_and_bom(self):
+        response = self.client.get(reverse("transaction_export"))
+        self.assertTrue(response["Content-Type"].startswith("text/csv"))
+        filename = f"fintrack-transactions-{timezone.localdate():%Y-%m-%d}.csv"
+        self.assertEqual(
+            response["Content-Disposition"], f'attachment; filename="{filename}"'
+        )
+        self.assertTrue(response.content.startswith(b"\xef\xbb\xbf"))
+
+    def test_header_and_row_values(self):
+        rows = self.export()
+        self.assertEqual(
+            rows[0],
+            ["date", "account", "category", "type", "amount", "currency", "description"],
+        )
+        self.assertEqual(
+            rows[1], ["2026-03-10", "Euro", "Food", "expense", "5.00", "EUR", "t3"]
+        )
+        self.assertEqual(
+            rows[2],
+            ["2026-02-10", "Main", "Allowance", "income", "100.00", "TND", "t2"],
+        )
+
+    def test_only_own_rows_newest_first(self):
+        self.assertEqual(self.descriptions(), ["t3", "t2", "t1"])
+
+    def test_amounts_have_two_decimals(self):
+        make_tx(self.account, self.food, "7", description="seven")
+        rows = {row[6]: row[4] for row in self.export()[1:]}
+        self.assertEqual(rows["seven"], "7.00")
+
+    def test_filters_like_the_list(self):
+        self.assertEqual(self.descriptions(account=self.account.pk), ["t2", "t1"])
+        self.assertEqual(self.descriptions(category=self.food.pk), ["t3", "t1"])
+        self.assertEqual(self.descriptions(type="income"), ["t2"])
+        self.assertEqual(self.descriptions(date_from="2026-02-01"), ["t3", "t2"])
+        self.assertEqual(self.descriptions(date_to="2026-02-28"), ["t2", "t1"])
+        self.assertEqual(
+            self.descriptions(account=self.eur.pk, type="expense"), ["t3"]
+        )
+
+    def test_invalid_filters_are_ignored(self):
+        for params in (
+            {"date_from": "garbage"},
+            {"type": "gift"},
+            {"account": "abc"},
+            {"account": self.bob_account.pk},
+            {"category": self.bob_food.pk},
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(self.descriptions(**params), ["t3", "t2", "t1"])
+
+    def test_empty_result_is_only_the_header(self):
+        self.assertEqual(len(self.export(date_from="2030-01-01")), 1)
+
+    def test_exports_all_rows_not_one_page_and_ignores_page_param(self):
+        for _ in range(22):
+            make_tx(self.account, self.food, "1.00", description="extra")
+        self.assertEqual(len(self.export()) - 1, 25)
+        self.assertEqual(len(self.export(page=2)) - 1, 25)
+
+    def test_formula_injection_is_neutralised(self):
+        evil_account = make_account(self.alice, "=cmd")
+        evil_category = Category.objects.create(
+            user=self.alice, name="@evil", type="expense"
+        )
+        make_tx(evil_account, evil_category, "1.00", description="+1 beer")
+        make_tx(evil_account, self.food, "1.00", description="-3 refund")
+        make_tx(evil_account, self.food, "1.00", description="\tsneaky")
+        make_tx(evil_account, self.food, "1.00", description="Lunch = fine")
+        rows = self.export(account=evil_account.pk)[1:]
+        by_description = {row[6]: row for row in rows}
+        self.assertEqual(by_description["'+1 beer"][1], "'=cmd")
+        self.assertEqual(by_description["'+1 beer"][2], "'@evil")
+        self.assertIn("'-3 refund", by_description)
+        self.assertIn("'\tsneaky", by_description)
+        self.assertIn("Lunch = fine", by_description)  # not at the start: untouched
+
+    def test_accents_survive(self):
+        make_tx(self.account, self.food, "1.00", description="Café déjà vu")
+        self.assertIn("Café déjà vu", self.descriptions())
+
+
+# ------------------------------------------------------------ CSV import
+
+
+class ImportTestBase(ViewTestBase):
+    HEADER = "date,amount,description\n"
+
+    def upload(self, content, name="t.csv", **overrides):
+        if isinstance(content, str):
+            content = content.encode("utf-8")
+        data = {
+            "account": self.account.pk,
+            "category": self.food.pk,
+            "file": SimpleUploadedFile(name, content, content_type="text/csv"),
+        }
+        data.update(overrides)
+        return self.client.post(reverse("transaction_import"), data)
+
+
+class TransactionImportTests(ImportTestBase):
+    def test_pages_require_login(self):
+        self.client.logout()
+        for name in ("transaction_import", "transaction_import_template"):
+            url = reverse(name)
+            for method in (self.client.get, self.client.post):
+                with self.subTest(url=url, method=method.__name__):
+                    response = method(url)
+                    self.assertRedirects(
+                        response,
+                        f"{reverse('login')}?next={url}",
+                        fetch_redirect_response=False,
+                    )
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_template_download(self):
+        response = self.client.get(reverse("transaction_import_template"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response["Content-Type"].startswith("text/csv"))
+        self.assertIn("attachment", response["Content-Disposition"])
+        self.assertTrue(response.content.startswith(b"\xef\xbb\xbf"))
+        rows = csv_rows(response)
+        self.assertEqual(rows[0], ["date", "amount", "description"])
+        self.assertEqual(len(rows), 2)
+
+    def test_get_context(self):
+        response = self.client.get(reverse("transaction_import"))
+        self.assertEqual(response.status_code, 200)
+        form = response.context["form"]
+        self.assertEqual(response.context["row_errors"], [])
+        self.assertEqual(response.context["row_errors_count"], 0)
+        self.assertEqual(set(form.fields["account"].queryset), {self.account})
+        self.assertEqual(
+            set(form.fields["category"].queryset), set(self.alice.categories.all())
+        )
+
+    def test_valid_file_creates_transactions_and_balance_follows(self):
+        response = self.upload(
+            self.HEADER + "2026-03-01,12.50,Lunch\n2026-03-02,3.20,Coffee\n"
+        )
+        self.assertRedirects(
+            response, reverse("transaction_list"), fetch_redirect_response=False
+        )
+        self.assertEqual(self.messages_of(response), ["2 transactions imported."])
+        rows = list(
+            Transaction.objects.order_by("date").values_list(
+                "account", "category", "date", "amount", "description"
+            )
+        )
+        self.assertEqual(
+            rows,
+            [
+                (self.account.pk, self.food.pk, date(2026, 3, 1), Decimal("12.50"), "Lunch"),
+                (self.account.pk, self.food.pk, date(2026, 3, 2), Decimal("3.20"), "Coffee"),
+            ],
+        )
+        self.assertEqual(self.account.balance, Decimal("84.30"))
+
+    def test_single_row_message_is_singular(self):
+        response = self.upload(self.HEADER + "2026-03-01,5,One\n")
+        self.assertEqual(self.messages_of(response), ["1 transaction imported."])
+
+    def test_income_category_increases_balance(self):
+        self.upload(
+            self.HEADER + "2026-03-01,40.00,Gift\n", category=self.allowance.pk
+        )
+        self.assertEqual(self.account.balance, Decimal("140.00"))
+
+    def test_format_tolerance(self):
+        content = (
+            "\ufeff" + "date,amount,description\r\n"
+            " 2026-03-01 , 5.5 , Spaces \r\n"
+            "\r\n"
+            '2026-03-02,0.01,"Coffee, large"\r\n'
+            "2026-03-03,5,\r\n"
+        )
+        response = self.upload(content)
+        self.assertEqual(response.status_code, 302)
+        rows = {
+            t.date: (t.amount, t.description) for t in Transaction.objects.all()
+        }
+        self.assertEqual(rows[date(2026, 3, 1)], (Decimal("5.50"), "Spaces"))
+        self.assertEqual(rows[date(2026, 3, 2)], (Decimal("0.01"), "Coffee, large"))
+        self.assertEqual(rows[date(2026, 3, 3)], (Decimal("5.00"), ""))
+
+    def test_each_kind_of_bad_row_is_reported_with_its_row_number(self):
+        cases = [
+            ("01/12/2026,5.00,x", "YYYY-MM-DD"),
+            ("2026-02-30,5.00,x", "calendar"),
+            ("2026-12-01,abc,x", "Amount"),
+            ("2026-12-01,0,x", "greater than 0"),
+            ("2026-12-01,0.00,x", "greater than 0"),
+            ("2026-12-01,-5,x", "Amount"),
+            ("2026-12-01,1.234,x", "Amount"),
+            ("2026-12-01,.5,x", "Amount"),
+            ("2026-12-01,12345678901.00,x", "Amount"),
+            ("2026-12-01,12,50,x", "3 columns"),
+            ("2026-12-01,5.00", "3 columns"),
+            ("2026-12-01,5.00," + "x" * 201, "200 characters"),
+        ]
+        for row, fragment in cases:
+            with self.subTest(row=row):
+                response = self.upload(self.HEADER + row + "\n")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["row_errors_count"], 1)
+                error = response.context["row_errors"][0]
+                self.assertEqual(error["row"], 2)
+                self.assertIn(fragment, error["message"])
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_all_or_nothing_and_row_numbers(self):
+        content = (
+            self.HEADER
+            + "2026-03-01,10.00,valid\n"
+            + "2026-03-02,abc,bad\n"
+            + "2026-03-03,10.00,valid\n"
+            + "2026-03-04,-1,bad\n"
+        )
+        response = self.upload(content)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([e["row"] for e in response.context["row_errors"]], [3, 5])
+        self.assertEqual(response.context["row_errors_count"], 2)
+        self.assertIn(
+            "2 invalid rows found. Nothing was imported.",
+            response.context["form"].non_field_errors(),
+        )
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_blank_lines_keep_row_numbers_accurate(self):
+        response = self.upload(self.HEADER + "\n2026-03-01,abc,x\n")
+        self.assertEqual(response.context["row_errors"][0]["row"], 3)
+
+    def test_error_list_is_capped_but_count_is_total(self):
+        response = self.upload(self.HEADER + "2026-03-01,abc,x\n" * 60)
+        self.assertEqual(len(response.context["row_errors"]), 50)
+        self.assertEqual(response.context["row_errors_count"], 60)
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_file_level_problems(self):
+        too_big = (
+            self.HEADER.encode()
+            + (b"2026-12-01,1.00," + b"x" * 150 + b"\n") * 8000
+        )
+        too_many = self.HEADER + "2026-12-01,1.00,x\n" * 1001
+        cases = {
+            "wrong extension": (b"date,amount,description\n2026-12-01,5,x\n", "t.txt", ".csv"),
+            "wrong header": (b"date,amount\n2026-12-01,5\n", "t.csv", "first row"),
+            "semicolons": (b"date;amount;description\n2026-12-01;5;x\n", "t.csv", "first row"),
+            "header only": (self.HEADER.encode(), "t.csv", "no data rows"),
+            "not utf-8": (b"date,amount,description\n2026-12-01,5.00,caf\xe9\n", "t.csv", "UTF-8"),
+            "too big": (too_big, "t.csv", "1 MB"),
+            "too many rows": (too_many.encode(), "t.csv", "1000"),
+        }
+        for label, (content, name, fragment) in cases.items():
+            with self.subTest(case=label):
+                response = self.upload(content, name=name)
+                self.assertEqual(response.status_code, 200)
+                errors = response.context["form"].errors
+                self.assertIn("file", errors)
+                self.assertIn(fragment, " ".join(errors["file"]))
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_missing_or_empty_file(self):
+        response = self.client.post(
+            reverse("transaction_import"),
+            {"account": self.account.pk, "category": self.food.pk},
+        )
+        self.assertIn("file", response.context["form"].errors)
+        response = self.upload(b"")
+        self.assertIn("file", response.context["form"].errors)
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_other_users_account_or_category_rejected(self):
+        for field, override in (
+            ("account", {"account": self.bob_account.pk}),
+            ("category", {"category": self.bob_food.pk}),
+        ):
+            with self.subTest(field=field):
+                response = self.upload(self.HEADER + "2026-03-01,5,x\n", **override)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(field, response.context["form"].errors)
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_failure_after_insert_rolls_everything_back(self):
+        Budget.objects.create(
+            user=self.alice,
+            category=self.food,
+            month=date(2026, 3, 1),
+            currency="TND",
+            limit_amount=Decimal("100.00"),
+        )
+        with patch("transactions.views.sync_alerts", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                self.upload(self.HEADER + "2026-03-01,5.00,x\n")
+        self.assertEqual(Transaction.objects.count(), 0)
+
+
+class TransactionImportAlertTests(ImportTestBase):
+    def setUp(self):
+        super().setUp()
+        self.budget = Budget.objects.create(
+            user=self.alice,
+            category=self.food,
+            month=date(2026, 3, 1),
+            currency="TND",
+            limit_amount=Decimal("100.00"),
+        )
+
+    def thresholds(self, budget=None):
+        return sorted(
+            Alert.objects.filter(budget=budget or self.budget).values_list(
+                "threshold", flat=True
+            )
+        )
+
+    def test_alerts_follow_the_import(self):
+        self.upload(self.HEADER + "2026-03-05,50.00,half\n")
+        self.assertEqual(self.thresholds(), [])
+        self.upload(self.HEADER + "2026-03-06,35.00,more\n")
+        self.assertEqual(self.thresholds(), [80])
+        self.upload(self.HEADER + "2026-03-07,20.00,over\n")
+        self.assertEqual(self.thresholds(), [80, 100])
+
+    def test_one_import_can_cross_both_thresholds(self):
+        self.upload(self.HEADER + "2026-03-05,60.00,a\n2026-03-06,50.00,b\n")
+        self.assertEqual(self.thresholds(), [80, 100])
+
+    def test_each_affected_month_is_synced(self):
+        april = Budget.objects.create(
+            user=self.alice,
+            category=self.food,
+            month=date(2026, 4, 1),
+            currency="TND",
+            limit_amount=Decimal("100.00"),
+        )
+        self.upload(self.HEADER + "2026-03-05,85.00,m\n2026-04-05,85.00,a\n")
+        self.assertEqual(self.thresholds(), [80])
+        self.assertEqual(self.thresholds(april), [80])
+
+    def test_other_currency_month_or_category_do_not_count(self):
+        transport = Budget.objects.create(
+            user=self.alice,
+            category=cat(self.alice, "Transport"),
+            month=date(2026, 3, 1),
+            currency="TND",
+            limit_amount=Decimal("100.00"),
+        )
+        eur = make_account(self.alice, "Euro", currency="EUR")
+        self.upload(self.HEADER + "2026-03-05,150.00,eur\n", account=eur.pk)
+        self.upload(self.HEADER + "2026-04-05,150.00,april\n")
+        self.assertEqual(self.thresholds(), [])
+        self.assertEqual(self.thresholds(transport), [])

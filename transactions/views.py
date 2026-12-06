@@ -1,15 +1,25 @@
+import csv
 from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import transaction
 from django.db.models import Q, RestrictedError, Sum
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import reverse_lazy
-from django.views.generic import CreateView, DeleteView, ListView, UpdateView
+from django.utils import timezone
+from django.views.generic import (
+    CreateView, DeleteView, FormView, ListView, UpdateView, View,
+)
 
 from accounts.models import Account
+from budgets.models import Budget
+from budgets.signals import sync_alerts
 
-from .forms import CategoryForm, TransactionFilterForm, TransactionForm
+from .csvutils import IMPORT_HEADER, safe_cell
+from .forms import (
+    CategoryForm, TransactionFilterForm, TransactionForm, TransactionImportForm,
+)
 from .models import Category, Transaction
 
 
@@ -194,4 +204,95 @@ class TransactionDeleteView(OwnTransactionsMixin, DeleteView):
     def form_valid(self, form):
         response = super().form_valid(form)
         messages.success(self.request, "Transaction deleted.")
+        return response
+
+# ---------- CSV export ----------
+
+
+class TransactionExportView(OwnTransactionsMixin, View):
+    """All rows matching the list filters (same GET params, no pagination)."""
+
+    header = [
+        "date", "account", "category", "type", "amount", "currency", "description",
+    ]
+
+    def get(self, request, *args, **kwargs):
+        form = TransactionFilterForm(request.GET, user=request.user)
+        form.is_valid()  # invalid values are simply not applied
+        queryset = form.apply(self.get_queryset())
+
+        filename = f"fintrack-transactions-{timezone.localdate():%Y-%m-%d}.csv"
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response.write("\ufeff")  # BOM so Excel reads UTF-8 correctly
+
+        writer = csv.writer(response)
+        writer.writerow(self.header)
+        for t in queryset.iterator():
+            writer.writerow(
+                [
+                    t.date.isoformat(),
+                    safe_cell(t.account.name),
+                    safe_cell(t.category.name),
+                    t.category.type,
+                    f"{t.amount:.2f}",
+                    t.account.currency,
+                    safe_cell(t.description),
+                ]
+            )
+        return response
+# ---------- CSV import ----------
+
+
+class TransactionImportView(LoginRequiredMixin, UserFormKwargsMixin, FormView):
+    form_class = TransactionImportForm
+    template_name = "transactions/transaction_import.html"
+    success_url = reverse_lazy("transaction_list")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        form = context["form"]
+        context["row_errors"] = getattr(form, "row_errors", [])
+        context["row_errors_count"] = getattr(form, "row_errors_count", 0)
+        return context
+
+    def form_valid(self, form):
+        account = form.cleaned_data["account"]
+        category = form.cleaned_data["category"]
+        new_transactions = [
+            Transaction(account=account, category=category, **row)
+            for row in form.rows
+        ]
+        months = {row["date"].replace(day=1) for row in form.rows}
+
+        with transaction.atomic():
+            Transaction.objects.bulk_create(new_transactions)
+            # bulk_create fires no signals: sync the affected budgets once each.
+            budgets = Budget.objects.filter(
+                user=self.request.user,
+                currency=account.currency,
+                category=category,
+                month__in=months,
+            )
+            for budget in budgets:
+                sync_alerts(budget)
+
+        count = len(new_transactions)
+        messages.success(
+            self.request,
+            f"{count} transaction{'s' if count != 1 else ''} imported.",
+        )
+        return super().form_valid(form)
+
+
+class TransactionImportTemplateView(LoginRequiredMixin, View):
+    def get(self, request, *args, **kwargs):
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (
+            'attachment; filename="fintrack-import-template.csv"'
+        )
+        response.write("\ufeff")
+        writer = csv.writer(response)
+        writer.writerow(IMPORT_HEADER)
+        writer.writerow([f"{timezone.localdate():%Y-%m-%d}", "12.50", "Example"])
         return response

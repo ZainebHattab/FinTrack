@@ -3,7 +3,8 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
-from django.contrib.messages import get_messages
+from django.contrib.messages import ERROR, get_messages
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.db import transaction as db_tx
 from django.test import RequestFactory, TestCase, override_settings
@@ -15,7 +16,8 @@ from transactions.models import Category, Transaction
 from users.models import Profile
 
 from .context_processors import alerts as alerts_processor
-from .models import Alert, Budget
+from .forms import GoalContributionForm, SavingsGoalForm
+from .models import Alert, Budget, GoalContribution, SavingsGoal
 
 User = get_user_model()
 
@@ -48,6 +50,21 @@ PLACEHOLDER_TEMPLATES = [
                             "{{ a.message }}|{{ a.threshold }}|{{ a.is_read }}\n"
                             "{% endfor %}"
                         ),
+                                                "budgets/goal_list.html": (
+                            "{% for g in goals %}"
+                            "{{ g.name }}|{{ g.currency }}|{{ g.target_amount }}|"
+                            "{{ g.saved }}|{{ g.remaining }}|{{ g.percent }}|"
+                            "{{ g.bar_percent }}|{{ g.status }}\n"
+                            "{% endfor %}"
+                        ),
+                        "budgets/goal_form.html": "{{ form.as_p }}",
+                        "budgets/goal_detail.html": (
+                            "{{ goal.name }}|{{ goal.saved }}|{{ goal.status }}\n"
+                            "{% for c in contributions %}"
+                            "{{ c.amount }}|{{ c.date|date:'Y-m-d' }}\n"
+                            "{% endfor %}"
+                        ),
+                        "budgets/goal_confirm_delete.html": "Delete {{ goal.name }}?",
                     },
                 )
             ],
@@ -689,3 +706,586 @@ class UnreadAlertsContextProcessorTests(BudgetTestBase):
         request = RequestFactory().get("/")
         request.user = AnonymousUser()
         self.assertEqual(alerts_processor(request), {"unread_alerts_count": 0})
+
+# ------------------------------------------------------------ savings goals
+
+
+def make_goal(user, name="Laptop", target="1000.00", currency="TND", deadline=None):
+    return SavingsGoal.objects.create(
+        user=user,
+        name=name,
+        target_amount=Decimal(target),
+        currency=currency,
+        deadline=deadline,
+    )
+
+
+def make_contribution(goal, amount, date=IN_MONTH):
+    return GoalContribution.objects.create(
+        goal=goal, amount=Decimal(amount), date=date
+    )
+
+
+def days_from_today(days):
+    return timezone.localdate() + datetime.timedelta(days=days)
+
+
+class SavingsGoalModelTests(BudgetTestBase):
+    def test_defaults_and_str(self):
+        goal = make_goal(self.alice)
+        self.assertEqual(goal.currency, "TND")
+        self.assertIsNone(goal.deadline)
+        self.assertEqual(str(goal), "Laptop (TND)")
+
+    def test_progress_is_computed_not_stored(self):
+        names = [f.name for f in SavingsGoal._meta.get_fields()]
+        for name in ("saved", "remaining", "percent", "bar_percent", "status"):
+            self.assertNotIn(name, names)
+
+    def test_no_contributions(self):
+        goal = make_goal(self.alice)
+        self.assertEqual(goal.saved, Decimal("0.00"))
+        self.assertEqual(goal.remaining, Decimal("1000.00"))
+        self.assertEqual(goal.percent, 0)
+        self.assertEqual(goal.status, "in_progress")
+
+    def test_saved_sums_contributions_of_this_goal_only(self):
+        goal = make_goal(self.alice)
+        other = make_goal(self.alice, name="Trip")
+        make_contribution(goal, "250.00")
+        make_contribution(goal, "100.50")
+        make_contribution(other, "999.00")
+        self.assertEqual(goal.saved, Decimal("350.50"))
+        self.assertEqual(str(goal.saved), "350.50")
+        self.assertEqual(goal.remaining, Decimal("649.50"))
+        self.assertEqual(other.saved, Decimal("999.00"))
+
+    def test_percent_rounds_down_and_bar_is_capped(self):
+        goal = make_goal(self.alice, target="300.00")
+        make_contribution(goal, "100.00")
+        self.assertEqual(goal.percent, 33)
+        self.assertEqual(goal.bar_percent, 33)
+        make_contribution(goal, "260.00")
+        self.assertEqual(goal.percent, 120)
+        self.assertEqual(goal.bar_percent, 100)
+
+    def test_remaining_is_never_negative(self):
+        goal = make_goal(self.alice, target="100.00")
+        make_contribution(goal, "130.00")
+        self.assertEqual(goal.remaining, Decimal("0.00"))
+
+    def test_achieved_boundary_is_exact(self):
+        goal = make_goal(self.alice, target="300.00")
+        make_contribution(goal, "299.99")
+        self.assertEqual(goal.percent, 99)
+        self.assertEqual(goal.remaining, Decimal("0.01"))
+        self.assertEqual(goal.status, "in_progress")
+        make_contribution(goal, "0.01")
+        self.assertEqual(goal.percent, 100)
+        self.assertEqual(goal.status, "achieved")
+
+    def test_overdue_only_when_deadline_passed_and_not_achieved(self):
+        goal = make_goal(self.alice, deadline=days_from_today(-1))
+        self.assertEqual(goal.status, "overdue")
+        make_contribution(goal, "1000.00")
+        self.assertEqual(goal.status, "achieved")  # achieved beats overdue
+
+    def test_deadline_today_or_later_is_not_overdue(self):
+        self.assertEqual(
+            make_goal(self.alice, "A", deadline=days_from_today(0)).status,
+            "in_progress",
+        )
+        self.assertEqual(
+            make_goal(self.alice, "B", deadline=days_from_today(30)).status,
+            "in_progress",
+        )
+
+    def test_validation(self):
+        for bad in ("0", "0.00", "-5"):
+            with self.subTest(target=bad):
+                goal = SavingsGoal(
+                    user=self.alice, name="X", target_amount=Decimal(bad)
+                )
+                with self.assertRaises(ValidationError):
+                    goal.full_clean()
+        SavingsGoal(
+            user=self.alice, name="X", target_amount=Decimal("0.01")
+        ).full_clean()
+        for bad in ("0", "-5"):
+            with self.subTest(amount=bad):
+                contribution = GoalContribution(
+                    goal=make_goal(self.alice), amount=Decimal(bad)
+                )
+                with self.assertRaises(ValidationError):
+                    contribution.full_clean()
+
+    def test_ordering(self):
+        b = make_goal(self.alice, name="B goal")
+        a = make_goal(self.alice, name="A goal")
+        self.assertEqual(list(self.alice.goals.all()), [a, b])
+        old = make_contribution(a, "1.00", date=datetime.date(2026, 1, 1))
+        new = make_contribution(a, "1.00", date=datetime.date(2026, 3, 1))
+        mid = make_contribution(a, "1.00", date=datetime.date(2026, 2, 1))
+        self.assertEqual(list(a.contributions.all()), [new, mid, old])
+
+    def test_deleting_goal_deletes_its_contributions(self):
+        goal = make_goal(self.alice)
+        other = make_goal(self.alice, name="Trip")
+        make_contribution(goal, "10.00")
+        kept = make_contribution(other, "5.00")
+        goal.delete()
+        self.assertEqual(list(GoalContribution.objects.all()), [kept])
+
+    def test_deleting_user_with_everything_works(self):
+        goal = make_goal(self.alice)
+        make_contribution(goal, "10.00")
+        make_budget(self.alice, self.food)
+        make_tx(self.tnd, self.food, "120.00")
+        bob_goal = make_goal(self.bob)
+        self.alice.delete()
+        self.assertEqual(list(SavingsGoal.objects.all()), [bob_goal])
+        self.assertEqual(GoalContribution.objects.count(), 0)
+        self.assertEqual(Budget.objects.count(), 0)
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_goals_do_not_touch_balances_or_alerts(self):
+        budget = make_budget(self.alice, self.food, limit="100.00")
+        goal = make_goal(self.alice, currency="EUR")
+        make_contribution(goal, "5000.00")
+        self.assertEqual(Alert.objects.count(), 0)
+        self.assertEqual(self.tnd.balance, Decimal("0.00"))
+        make_tx(self.tnd, self.food, "90.00")
+        self.assertEqual(thresholds(budget), [80])
+        self.assertEqual(goal.saved, Decimal("5000.00"))  # transactions don't count
+
+
+class SavingsGoalFormTests(BudgetTestBase):
+    def data(self, **overrides):
+        data = {
+            "name": "Trip",
+            "currency": "TND",
+            "target_amount": "500.00",
+            "deadline": "",
+        }
+        data.update(overrides)
+        return data
+
+    def test_user_is_required(self):
+        with self.assertRaises(TypeError):
+            SavingsGoalForm()
+
+    def test_currency_defaults_to_profile_currency_on_create_only(self):
+        Profile.objects.filter(user=self.alice).update(currency="EUR")
+        user = User.objects.get(pk=self.alice.pk)  # fresh, no cached profile
+        self.assertEqual(SavingsGoalForm(user=user).initial["currency"], "EUR")
+        goal = make_goal(user, currency="USD")
+        form = SavingsGoalForm(instance=goal, user=user)
+        self.assertEqual(form.initial["currency"], "USD")
+
+    def test_deadline_is_optional_and_can_be_today_or_later(self):
+        for deadline in ("", days_from_today(0).isoformat(), days_from_today(30).isoformat()):
+            with self.subTest(deadline=deadline):
+                form = SavingsGoalForm(self.data(deadline=deadline), user=self.alice)
+                self.assertTrue(form.is_valid(), form.errors)
+
+    def test_past_deadline_rejected_on_create(self):
+        form = SavingsGoalForm(
+            self.data(deadline=days_from_today(-1).isoformat()), user=self.alice
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("deadline", form.errors)
+
+    def test_old_goal_can_be_edited_if_deadline_is_unchanged(self):
+        past = days_from_today(-10)
+        goal = make_goal(self.alice, deadline=past)
+        data = self.data(
+            name="Renamed", target_amount="1000.00", deadline=past.isoformat()
+        )
+        form = SavingsGoalForm(data, instance=goal, user=self.alice)
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_changing_to_another_past_deadline_is_rejected(self):
+        goal = make_goal(self.alice, deadline=days_from_today(-10))
+        data = self.data(
+            target_amount="1000.00", deadline=days_from_today(-5).isoformat()
+        )
+        form = SavingsGoalForm(data, instance=goal, user=self.alice)
+        self.assertFalse(form.is_valid())
+        self.assertIn("deadline", form.errors)
+
+    def test_deadline_can_be_cleared_on_edit(self):
+        goal = make_goal(self.alice, deadline=days_from_today(-10))
+        form = SavingsGoalForm(
+            self.data(target_amount="1000.00", deadline=""),
+            instance=goal,
+            user=self.alice,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+
+
+class GoalContributionFormTests(BudgetTestBase):
+    def test_fields_and_validation(self):
+        self.assertEqual(list(GoalContributionForm().fields), ["amount", "date"])
+        self.assertTrue(
+            GoalContributionForm({"amount": "10.00", "date": "2026-03-15"}).is_valid()
+        )
+        for data in (
+            {"amount": "0", "date": "2026-03-15"},
+            {"amount": "-1", "date": "2026-03-15"},
+            {"amount": "abc", "date": "2026-03-15"},
+            {"amount": "1.234", "date": "2026-03-15"},
+            {"amount": "10", "date": ""},
+            {"amount": "10", "date": "2026-13-45"},
+        ):
+            with self.subTest(data=data):
+                self.assertFalse(GoalContributionForm(data).is_valid())
+
+
+class GoalViewTestBase(BudgetViewTestBase):
+    def goal_data(self, **overrides):
+        data = {
+            "name": "Laptop",
+            "currency": "TND",
+            "target_amount": "1000.00",
+            "deadline": days_from_today(30).isoformat(),
+        }
+        data.update(overrides)
+        return data
+
+
+class GoalLoginRequiredTests(GoalViewTestBase):
+    def test_every_page_requires_login(self):
+        goal = make_goal(self.alice)
+        contribution = make_contribution(goal, "50.00")
+        urls = [
+            reverse("goal_list"),
+            reverse("goal_create"),
+            reverse("goal_detail", args=[goal.pk]),
+            reverse("goal_update", args=[goal.pk]),
+            reverse("goal_delete", args=[goal.pk]),
+            reverse("goal_contribute", args=[goal.pk]),
+            reverse("contribution_delete", args=[contribution.pk]),
+        ]
+        self.client.logout()
+        for url in urls:
+            for method in (self.client.get, self.client.post):
+                with self.subTest(url=url, method=method.__name__):
+                    response = method(url)
+                    self.assertRedirects(
+                        response,
+                        f"{reverse('login')}?next={url}",
+                        fetch_redirect_response=False,
+                    )
+        self.assertEqual(SavingsGoal.objects.count(), 1)
+        self.assertEqual(GoalContribution.objects.count(), 1)
+
+
+class GoalListTests(GoalViewTestBase):
+    def test_lists_only_own_goals_ordered_by_name(self):
+        make_goal(self.alice, name="B goal")
+        make_goal(self.alice, name="A goal")
+        make_goal(self.bob, name="Bobs goal")
+        response = self.client.get(reverse("goal_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [g.name for g in response.context["goals"]], ["A goal", "B goal"]
+        )
+        self.assertNotContains(response, "Bobs goal")
+
+    def test_shows_computed_values(self):
+        goal = make_goal(self.alice, target="200.00")
+        make_contribution(goal, "150.00")
+        response = self.client.get(reverse("goal_list"))
+        self.assertContains(response, "Laptop|TND|200.00|150.00|50.00|75|75|in_progress")
+
+    def test_empty_list(self):
+        response = self.client.get(reverse("goal_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["goals"]), 0)
+
+
+class GoalDetailTests(GoalViewTestBase):
+    def setUp(self):
+        super().setUp()
+        self.goal = make_goal(self.alice)
+        self.url = reverse("goal_detail", args=[self.goal.pk])
+
+    def test_context(self):
+        old = make_contribution(self.goal, "100.00", date=datetime.date(2026, 3, 2))
+        new = make_contribution(self.goal, "250.00", date=datetime.date(2026, 3, 9))
+        make_contribution(make_goal(self.alice, name="Trip"), "999.00")
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["goal"], self.goal)
+        self.assertEqual(list(response.context["contributions"]), [new, old])
+        self.assertIsInstance(response.context["form"], GoalContributionForm)
+        self.assertFalse(response.context["form"].is_bound)
+        self.assertEqual(
+            response.context["form"]["date"].value(), timezone.localdate()
+        )
+        self.assertContains(response, "Laptop|350.00|in_progress")
+        self.assertContains(response, "250.00|2026-03-09")
+
+    def test_other_users_goal_is_404(self):
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_missing_goal_is_404(self):
+        response = self.client.get(reverse("goal_detail", args=[999999]))
+        self.assertEqual(response.status_code, 404)
+
+
+class GoalCreateTests(GoalViewTestBase):
+    def test_get_context(self):
+        response = self.client.get(reverse("goal_create"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("form", response.context)
+        self.assertIsNone(response.context["goal"])
+
+    def test_currency_defaults_to_profile_currency(self):
+        Profile.objects.filter(user=self.alice).update(currency="EUR")
+        response = self.client.get(reverse("goal_create"))
+        self.assertEqual(response.context["form"].initial["currency"], "EUR")
+
+    def test_post_creates_goal_for_current_user(self):
+        response = self.client.post(reverse("goal_create"), self.goal_data())
+        self.assertRedirects(
+            response, reverse("goal_list"), fetch_redirect_response=False
+        )
+        goal = SavingsGoal.objects.get()
+        self.assertEqual(goal.user, self.alice)
+        self.assertEqual(goal.name, "Laptop")
+        self.assertEqual(goal.target_amount, Decimal("1000.00"))
+        self.assertEqual(goal.deadline, days_from_today(30))
+        self.assertEqual(self.messages_of(response), ["Goal created."])
+
+    def test_user_cannot_be_set_from_post(self):
+        self.client.post(reverse("goal_create"), self.goal_data(user=self.bob.pk))
+        self.assertEqual(SavingsGoal.objects.get().user, self.alice)
+
+    def test_deadline_is_optional(self):
+        response = self.client.post(
+            reverse("goal_create"), self.goal_data(deadline="")
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIsNone(SavingsGoal.objects.get().deadline)
+
+    def test_invalid_data_shows_errors_and_creates_nothing(self):
+        cases = {
+            "name": [{"name": ""}, {"name": "x" * 101}],
+            "currency": [{"currency": "GBP"}],
+            "target_amount": [
+                {"target_amount": "0"},
+                {"target_amount": "-5"},
+                {"target_amount": "abc"},
+                {"target_amount": ""},
+                {"target_amount": "1.234"},
+            ],
+            "deadline": [
+                {"deadline": days_from_today(-1).isoformat()},
+                {"deadline": "2026-13-45"},
+            ],
+        }
+        for field, overrides in cases.items():
+            for override in overrides:
+                with self.subTest(field=field, override=override):
+                    response = self.client.post(
+                        reverse("goal_create"), self.goal_data(**override)
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn(field, response.context["form"].errors)
+        self.assertEqual(SavingsGoal.objects.count(), 0)
+
+
+class GoalUpdateTests(GoalViewTestBase):
+    def setUp(self):
+        super().setUp()
+        self.goal = make_goal(self.alice, name="Old")
+        self.url = reverse("goal_update", args=[self.goal.pk])
+
+    def test_get_context(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["goal"], self.goal)
+        self.assertIn("form", response.context)
+
+    def test_post_updates_goal(self):
+        response = self.client.post(
+            self.url,
+            self.goal_data(name="New", currency="EUR", target_amount="500.00"),
+        )
+        self.assertRedirects(
+            response, reverse("goal_list"), fetch_redirect_response=False
+        )
+        self.goal.refresh_from_db()
+        self.assertEqual(self.goal.name, "New")
+        self.assertEqual(self.goal.currency, "EUR")
+        self.assertEqual(self.goal.target_amount, Decimal("500.00"))
+        self.assertEqual(self.messages_of(response), ["Goal updated."])
+
+    def test_old_goal_with_unchanged_past_deadline_can_be_edited(self):
+        past = days_from_today(-10)
+        goal = make_goal(self.alice, name="Late", deadline=past)
+        response = self.client.post(
+            reverse("goal_update", args=[goal.pk]),
+            self.goal_data(name="Late 2", deadline=past.isoformat()),
+        )
+        self.assertRedirects(
+            response, reverse("goal_list"), fetch_redirect_response=False
+        )
+
+    def test_changing_to_a_past_deadline_is_rejected(self):
+        response = self.client.post(
+            self.url, self.goal_data(deadline=days_from_today(-1).isoformat())
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("deadline", response.context["form"].errors)
+
+    def test_invalid_post_keeps_data(self):
+        response = self.client.post(self.url, self.goal_data(target_amount="0"))
+        self.assertEqual(response.status_code, 200)
+        self.goal.refresh_from_db()
+        self.assertEqual(self.goal.target_amount, Decimal("1000.00"))
+
+    def test_other_users_goal_is_404(self):
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        response = self.client.post(self.url, self.goal_data(name="Hacked"))
+        self.assertEqual(response.status_code, 404)
+        self.goal.refresh_from_db()
+        self.assertEqual(self.goal.name, "Old")
+
+    def test_missing_goal_is_404(self):
+        response = self.client.get(reverse("goal_update", args=[999999]))
+        self.assertEqual(response.status_code, 404)
+
+
+class GoalDeleteTests(GoalViewTestBase):
+    def setUp(self):
+        super().setUp()
+        self.goal = make_goal(self.alice)
+        self.url = reverse("goal_delete", args=[self.goal.pk])
+
+    def test_get_shows_confirmation_and_deletes_nothing(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["goal"], self.goal)
+        self.assertTrue(SavingsGoal.objects.filter(pk=self.goal.pk).exists())
+
+    def test_post_deletes_goal_and_its_contributions(self):
+        make_contribution(self.goal, "10.00")
+        response = self.client.post(self.url)
+        self.assertRedirects(
+            response, reverse("goal_list"), fetch_redirect_response=False
+        )
+        self.assertFalse(SavingsGoal.objects.filter(pk=self.goal.pk).exists())
+        self.assertEqual(GoalContribution.objects.count(), 0)
+        self.assertEqual(self.messages_of(response), ["Goal deleted."])
+
+    def test_other_users_goal_is_404(self):
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.assertTrue(SavingsGoal.objects.filter(pk=self.goal.pk).exists())
+
+
+class GoalContributeTests(GoalViewTestBase):
+    def setUp(self):
+        super().setUp()
+        self.goal = make_goal(self.alice)
+        self.url = reverse("goal_contribute", args=[self.goal.pk])
+        self.detail = reverse("goal_detail", args=[self.goal.pk])
+
+    def data(self, **overrides):
+        data = {"amount": "25.00", "date": "2026-03-15"}
+        data.update(overrides)
+        return data
+
+    def test_get_not_allowed(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+
+    def test_post_adds_contribution(self):
+        response = self.client.post(self.url, self.data())
+        self.assertRedirects(response, self.detail, fetch_redirect_response=False)
+        contribution = GoalContribution.objects.get()
+        self.assertEqual(contribution.goal, self.goal)
+        self.assertEqual(contribution.amount, Decimal("25.00"))
+        self.assertEqual(contribution.date, datetime.date(2026, 3, 15))
+        self.assertEqual(self.messages_of(response), ["Contribution added."])
+        self.assertEqual(self.goal.saved, Decimal("25.00"))
+
+    def test_goal_cannot_be_set_from_post(self):
+        other = make_goal(self.alice, name="Trip")
+        self.client.post(self.url, self.data(goal=other.pk))
+        self.assertEqual(GoalContribution.objects.get().goal, self.goal)
+
+    def test_contribution_can_exceed_target(self):
+        self.client.post(self.url, self.data(amount="1200.00"))
+        self.assertEqual(self.goal.status, "achieved")
+        self.assertEqual(self.goal.remaining, Decimal("0.00"))
+
+    def test_invalid_data_redirects_with_error_and_creates_nothing(self):
+        cases = [
+            {"amount": "0"},
+            {"amount": "-1"},
+            {"amount": "abc"},
+            {"amount": ""},
+            {"amount": "1.234"},
+            {"date": ""},
+            {"date": "2026-13-45"},
+        ]
+        for override in cases:
+            with self.subTest(override=override):
+                response = self.client.post(self.url, self.data(**override))
+                self.assertRedirects(
+                    response, self.detail, fetch_redirect_response=False
+                )
+                last = list(get_messages(response.wsgi_request))[-1]
+                self.assertEqual(last.level, ERROR)
+                self.assertNotEqual(str(last), "Contribution added.")
+        self.assertEqual(GoalContribution.objects.count(), 0)
+
+    def test_other_users_goal_is_404(self):
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.post(self.url, self.data()).status_code, 404)
+        self.assertEqual(GoalContribution.objects.count(), 0)
+
+
+class ContributionDeleteTests(GoalViewTestBase):
+    def setUp(self):
+        super().setUp()
+        self.goal = make_goal(self.alice)
+        self.contribution = make_contribution(self.goal, "40.00")
+        self.url = reverse("contribution_delete", args=[self.contribution.pk])
+
+    def test_get_not_allowed(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.assertTrue(
+            GoalContribution.objects.filter(pk=self.contribution.pk).exists()
+        )
+
+    def test_post_deletes_contribution_and_progress_follows(self):
+        make_contribution(self.goal, "10.00")
+        self.assertEqual(self.goal.saved, Decimal("50.00"))
+        response = self.client.post(self.url)
+        self.assertRedirects(
+            response,
+            reverse("goal_detail", args=[self.goal.pk]),
+            fetch_redirect_response=False,
+        )
+        self.assertFalse(
+            GoalContribution.objects.filter(pk=self.contribution.pk).exists()
+        )
+        self.assertEqual(self.messages_of(response), ["Contribution deleted."])
+        self.assertEqual(self.goal.saved, Decimal("10.00"))
+
+    def test_other_users_contribution_is_404(self):
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.assertTrue(
+            GoalContribution.objects.filter(pk=self.contribution.pk).exists()
+        )
+
+    def test_missing_contribution_is_404(self):
+        response = self.client.post(reverse("contribution_delete", args=[999999]))
+        self.assertEqual(response.status_code, 404)

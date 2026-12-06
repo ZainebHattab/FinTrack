@@ -9,12 +9,13 @@ from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import (
-    CreateView, DeleteView, FormView, ListView, UpdateView, View,
+    CreateView, DeleteView, FormView, ListView,TemplateView, UpdateView, View,
 )
 
 from accounts.models import Account
 from budgets.models import Budget
 from budgets.signals import sync_alerts
+from . import dashboard
 
 from .csvutils import IMPORT_HEADER, safe_cell
 from .forms import (
@@ -296,3 +297,22 @@ class TransactionImportTemplateView(LoginRequiredMixin, View):
         writer.writerow(IMPORT_HEADER)
         writer.writerow([f"{timezone.localdate():%Y-%m-%d}", "12.50", "Example"])
         return response
+
+# ---------- Dashboard ----------
+
+
+class DashboardView(LoginRequiredMixin, TemplateView):
+    """GET only (TemplateView has no post). Optional ?currency=&month=YYYY-MM."""
+
+    template_name = "transactions/dashboard.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(
+            dashboard.build_context(
+                self.request.user,
+                self.request.GET.get("currency"),
+                self.request.GET.get("month"),
+            )
+        )
+        return context

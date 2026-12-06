@@ -8,5 +8,6 @@ urlpatterns = [
     path("users/", include("users.urls")),
     path("accounts/", include("accounts.urls")),
     path("", include("transactions.urls")),
-        path("budgets/", include("budgets.urls")),
+    path("budgets/", include("budgets.urls")),
+    path("goals/", include("budgets.goal_urls")),
 ]

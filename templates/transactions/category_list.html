@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+
+{% block title %}Categories{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3">Categories</h1>
+  <a href="{% url 'category_create' %}" class="btn btn-primary">Add category</a>
+</div>
+
+{% if categories %}
+<table class="table table-striped align-middle">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th class="text-end">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for category in categories %}
+    <tr>
+      <td>{{ category.name }}</td>
+      <td>
+        <span class="badge {% if category.type == 'income' %}bg-success{% else %}bg-danger{% endif %}">
+          {{ category.get_type_display }}
+        </span>
+      </td>
+      <td class="text-end">
+        <a href="{% url 'category_update' category.pk %}" class="btn btn-sm btn-outline-secondary">Edit</a>
+        <a href="{% url 'category_delete' category.pk %}" class="btn btn-sm btn-outline-danger">Delete</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="text-center text-muted py-5">
+  <p>You have no categories yet.</p>
+  <a href="{% url 'category_create' %}" class="btn btn-primary">Create your first category</a>
+</div>
+{% endif %}
+{% endblock %}

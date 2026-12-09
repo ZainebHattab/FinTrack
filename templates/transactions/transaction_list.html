@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+
+{% block title %}Transactions{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3">Transactions</h1>
+  <div class="d-flex gap-2">
+    <a href="{% url 'transaction_export' %}{% if querystring %}?{{ querystring }}{% endif %}" class="btn btn-outline-secondary">Export CSV</a>
+    <a href="{% url 'transaction_import' %}" class="btn btn-outline-secondary">Import CSV</a>
+    <a href="{% url 'transaction_create' %}" class="btn btn-primary">Add transaction</a>
+  </div>
+</div>
+
+<form method="get" class="card card-body mb-3">
+  {{ filter_form.non_field_errors }}
+  <div class="row g-3">
+    <div class="col-md-4">
+      <label for="{{ filter_form.account.id_for_label }}" class="form-label">Account</label>
+      {{ filter_form.account }}
+      {{ filter_form.account.errors }}
+    </div>
+    <div class="col-md-4">
+      <label for="{{ filter_form.category.id_for_label }}" class="form-label">Category</label>
+      {{ filter_form.category }}
+      {{ filter_form.category.errors }}
+    </div>
+    <div class="col-md-4">
+      <label for="{{ filter_form.type.id_for_label }}" class="form-label">Type</label>
+      {{ filter_form.type }}
+      {{ filter_form.type.errors }}
+    </div>
+    <div class="col-md-4">
+      <label for="{{ filter_form.date_from.id_for_label }}" class="form-label">From</label>
+      {{ filter_form.date_from }}
+      {{ filter_form.date_from.errors }}
+    </div>
+    <div class="col-md-4">
+      <label for="{{ filter_form.date_to.id_for_label }}" class="form-label">To</label>
+      {{ filter_form.date_to }}
+      {{ filter_form.date_to.errors }}
+    </div>
+    <div class="col-md-4 d-flex align-items-end">
+      <button type="submit" class="btn btn-primary me-2">Filter</button>
+      <a href="{% url 'transaction_list' %}" class="btn btn-secondary">Reset</a>
+    </div>
+  </div>
+</form>
+
+{% if totals %}
+<div class="card mb-3">
+  <div class="card-header">Totals (per currency)</div>
+  <ul class="list-group list-group-flush">
+    {% for t in totals %}
+    <li class="list-group-item">
+      <strong>{{ t.currency }}</strong>:
+      <span class="text-success">Income {{ t.income }}</span> |
+      <span class="text-danger">Expense {{ t.expense }}</span> |
+      <span class="{% if t.net >= 0 %}text-success{% else %}text-danger{% endif %}">Net {{ t.net }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if transactions %}
+<table class="table table-striped align-middle">
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Account</th>
+      <th>Category</th>
+      <th>Description</th>
+      <th class="text-end">Amount</th>
+      <th class="text-end">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for transaction in transactions %}
+    <tr>
+      <td>{{ transaction.date }}</td>
+      <td>{{ transaction.account.name }}</td>
+      <td>{{ transaction.category.name }}</td>
+      <td>{{ transaction.description }}</td>
+      <td class="text-end {% if transaction.type == 'income' %}text-success{% else %}text-danger{% endif %}">
+        {% if transaction.type == 'income' %}+{% else %}-{% endif %}{{ transaction.amount }} {{ transaction.currency }}
+      </td>
+      <td class="text-end">
+        <a href="{% url 'transaction_update' transaction.pk %}" class="btn btn-sm btn-outline-secondary">Edit</a>
+        <a href="{% url 'transaction_delete' transaction.pk %}" class="btn btn-sm btn-outline-danger">Delete</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if is_paginated %}
+<nav aria-label="Transactions pages">
+  <ul class="pagination">
+    {% if page_obj.has_previous %}
+    <li class="page-item">
+      <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
+    </li>
+    {% endif %}
+
+    {% for n in paginator.page_range %}
+    <li class="page-item {% if n == page_obj.number %}active{% endif %}">
+      <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ n }}">{{ n }}</a>
+    </li>
+    {% endfor %}
+
+    {% if page_obj.has_next %}
+    <li class="page-item">
+      <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
+    </li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="text-center text-muted py-5">
+  <p>No transactions found.</p>
+  <a href="{% url 'transaction_create' %}" class="btn btn-primary">Add your first transaction</a>
+</div>
+{% endif %}
+{% endblock %}

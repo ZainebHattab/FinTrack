@@ -118,7 +118,7 @@ No namespaces. Redirect after create, edit and delete: `account_list`, with a su
 - Fields: `name` (text), `type` (select: Cash, Bank account, Savings, Card), `currency` (select: TND, EUR, USD, default TND), `initial_balance` (number, 2 decimals, can be negative, default 0).
 - Use `{{ form.field_name }}`; classes are already added.
 - Form action: leave empty (posts to the same URL).
-
+- On edit, `currency` is disabled (greyed out, value ignored) when the account has transactions. `form.currency.help_text` then explains why.
 ### Delete
 - Context: `account`.
 - Confirmation page with a `<form method="post">` and `{% csrf_token %}`; a "Cancel" link goes to `account_list`.

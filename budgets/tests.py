@@ -14,7 +14,7 @@ from django.utils import timezone
 from accounts.models import Account
 from transactions.models import Category, Transaction
 from users.models import Profile
-
+from django.contrib.auth import get_user_model
 from .context_processors import alerts as alerts_processor
 from .forms import GoalContributionForm, SavingsGoalForm
 from .models import Alert, Budget, GoalContribution, SavingsGoal
@@ -1289,3 +1289,47 @@ class ContributionDeleteTests(GoalViewTestBase):
     def test_missing_contribution_is_404(self):
         response = self.client.post(reverse("contribution_delete", args=[999999]))
         self.assertEqual(response.status_code, 404)
+
+MONTH_TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "OPTIONS": {
+            "loaders": [
+                (
+                    "django.template.loaders.locmem.Loader",
+                    {
+                        "budgets/budget_list.html": (
+                            "{{ prev_month }} {{ next_month }}"
+                        ),
+                    },
+                )
+            ],
+        },
+    }
+]
+
+
+@override_settings(TEMPLATES=MONTH_TEMPLATES)
+class BudgetListMonthBoundaryTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user(
+            "zed", "zed@example.com", "pass12345"
+        )
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_out_of_range_or_invalid_month_falls_back_to_current_month(self):
+        current = timezone.localdate().replace(day=1)
+        for value in ("9999-12", "0001-01", "0000-01", "2026-13", "abc", ""):
+            with self.subTest(month=value):
+                response = self.client.get(reverse("budget_list"), {"month": value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["month"], current)
+
+    def test_valid_month_is_kept_with_neighbours(self):
+        response = self.client.get(reverse("budget_list"), {"month": "2026-01"})
+        self.assertEqual(response.context["month"], datetime.date(2026, 1, 1))
+        self.assertEqual(response.context["prev_month"], "2025-12")
+        self.assertEqual(response.context["next_month"], "2026-02")

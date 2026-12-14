@@ -6,6 +6,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Account
+from transactions.models import Category, Transaction
 
 User = get_user_model()
 
@@ -296,3 +297,42 @@ class AccountDeleteTests(AccountViewTestBase):
         self.assertEqual(self.client.get(self.url).status_code, 404)
         self.assertEqual(self.client.post(self.url).status_code, 404)
         self.assertTrue(Account.objects.filter(pk=self.account.pk).exists())
+
+class AccountCurrencyLockTests(AccountViewTestBase):
+    def setUp(self):
+        super().setUp()
+        self.account = make_account(self.alice, name="Main", currency="TND")
+        self.url = reverse("account_update", args=[self.account.pk])
+
+    def add_transaction(self):
+        category, _ = Category.objects.get_or_create(
+            user=self.alice, name="Food", type=Category.Type.EXPENSE
+        )
+        Transaction.objects.create(
+            account=self.account, category=category, amount=Decimal("5.00")
+        )
+
+    def post_currency(self, currency):
+        return self.client.post(
+            self.url,
+            {"name": "Main", "type": "bank", "currency": currency, "initial_balance": "0"},
+        )
+
+    def test_currency_is_locked_once_account_has_transactions(self):
+        self.add_transaction()
+        response = self.post_currency("EUR")
+        self.assertRedirects(
+            response, reverse("account_list"), fetch_redirect_response=False
+        )
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.currency, "TND")
+
+    def test_currency_field_is_disabled_when_account_has_transactions(self):
+        self.add_transaction()
+        response = self.client.get(self.url)
+        self.assertTrue(response.context["form"].fields["currency"].disabled)
+
+    def test_currency_editable_without_transactions(self):
+        self.post_currency("EUR")
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.currency, "EUR")

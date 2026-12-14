@@ -36,13 +36,6 @@ class Account(models.Model):
     def __str__(self):
         return f"{self.name} ({self.currency})"
 
-    def transactions_total(self):
-        """Net sum of this account's transactions.
-
-        Days 6-7: replace the body with an aggregate over the Transaction
-        model. This is the only place that needs to change.
-        """
-        return Decimal("0.00")
 
     @property
     def balance(self):

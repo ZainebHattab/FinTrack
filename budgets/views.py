@@ -15,7 +15,7 @@ from django.views.generic import (
 
 from .forms import BudgetForm, GoalContributionForm, SavingsGoalForm
 from .models import Alert, Budget, GoalContribution, SavingsGoal
-
+from transactions.dashboard import parse_month
 
 class OwnBudgetsMixin(LoginRequiredMixin):
     """Login required, and the queryset is always limited to request.user."""
@@ -43,11 +43,9 @@ class BudgetListView(OwnBudgetsMixin, ListView):
     context_object_name = "budgets"
 
     def get_month(self):
-        param = self.request.GET.get("month", "")
-        try:
-            return datetime.datetime.strptime(param, "%Y-%m").date()
-        except ValueError:
-            return timezone.localdate().replace(day=1)
+        return parse_month(self.request.GET.get("month")) or (
+            timezone.localdate().replace(day=1)
+        )
 
     def get_queryset(self):
         return super().get_queryset().filter(month=self.get_month())

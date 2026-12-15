@@ -205,6 +205,12 @@ There are no URL namespaces: URL names are used directly (`{% url 'login' %}`). 
 | Zaineb | Back-end (Person A) | models, views, forms, business logic, tests |
 | Chaima | Front-end (Person B) | templates, Bootstrap, charts |
 
+## Documentation
+
+- [Use case diagram](docs/diagrams/use_case_diagram.png)
+- [Class diagram](docs/diagrams/class_diagram.png)
+- [Contract for the templates](docs/contract.md)
+
 ## Known limitations
 
 - Deleting a category that has no transactions also deletes its budgets and their alerts. A category that has transactions cannot be deleted.

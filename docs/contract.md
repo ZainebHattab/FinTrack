@@ -205,9 +205,6 @@ No detail page.
 ### Account balance
 `account.balance` (see Accounts) now includes transactions: income adds, expense subtracts. The templates don't change. Deleting an account deletes its transactions (already in the warning text of the delete page).
 
-### Not in this task
-Monthly budgets, dashboard charts, CSV import/export (later days; they will get their own sections).
-
 ## Budgets and alerts (Days 8-9)
 
 All pages need login. A user only sees their own budgets and alerts (someone else's gives a 404). Prefix `/budgets/`. No namespaces.

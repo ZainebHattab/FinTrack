@@ -1,46 +1,148 @@
-<nav class="navbar navbar-expand-lg navbar-dark ft-navbar">
-    <div class="container">
-        <a class="navbar-brand" href="/">Fin<span>Track</span></a>
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}FinTrack{% endblock %} · FinTrack</title>
 
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#ftNavbar" aria-controls="ftNavbar" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
-        </button>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{% static 'css/style.css' %}" rel="stylesheet">
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="{% if user.is_authenticated %}ft-app{% else %}ft-auth{% endif %}">
 
-        <div class="collapse navbar-collapse" id="ftNavbar">
-            {% if user.is_authenticated %}
-                <ul class="navbar-nav me-auto align-items-lg-center gap-lg-2">
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'account_list' %}">Accounts</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'transaction_list' %}">Transactions</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'category_list' %}">Categories</a>
-                    </li>
-                </ul>
-            {% endif %}
+{% with url_name=request.resolver_match.url_name %}
+<div class="ft-shell">
 
-            <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
-                {% if user.is_authenticated %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'profile' %}">{{ user.username }}</a>
-                    </li>
-                    <li class="nav-item">
-                        <form method="post" action="{% url 'logout' %}" class="d-inline">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>
-                        </form>
-                    </li>
-                {% else %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'login' %}">Login</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="btn btn-ft btn-sm" href="{% url 'register' %}">Register</a>
-                    </li>
-                {% endif %}
+{% if user.is_authenticated %}
+    {# ---------- Sidebar ---------- #}
+    <aside class="ft-sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="ftSidebar" aria-label="Main navigation">
+        <div class="ft-sidebar-inner">
+            <div class="d-flex align-items-center justify-content-between">
+                <a class="ft-brand" href="{% url 'dashboard' %}">
+                    <span class="ft-brand-mark"><i class="bi bi-graph-up-arrow"></i></span>
+                    Fin<span>Track</span>
+                </a>
+                <button type="button" class="btn-close btn-close-white d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#ftSidebar" aria-label="Close"></button>
+            </div>
+
+            <nav class="ft-nav">
+                <p class="ft-nav-label">Overview</p>
+                <a class="ft-nav-link {% if url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">
+                    <i class="bi bi-speedometer2"></i> Dashboard
+                </a>
+
+                <p class="ft-nav-label">Money</p>
+                <a class="ft-nav-link {% if url_name and 'account' in url_name %}active{% endif %}" href="{% url 'account_list' %}">
+                    <i class="bi bi-wallet2"></i> Accounts
+                </a>
+                <a class="ft-nav-link {% if url_name and 'transaction' in url_name %}active{% endif %}" href="{% url 'transaction_list' %}">
+                    <i class="bi bi-arrow-left-right"></i> Transactions
+                </a>
+                <a class="ft-nav-link {% if url_name and 'category' in url_name %}active{% endif %}" href="{% url 'category_list' %}">
+                    <i class="bi bi-tags"></i> Categories
+                </a>
+
+                <p class="ft-nav-label">Planning</p>
+                <a class="ft-nav-link {% if url_name and 'budget' in url_name %}active{% endif %}" href="{% url 'budget_list' %}">
+                    <i class="bi bi-pie-chart"></i> Budgets
+                </a>
+                <a class="ft-nav-link {% if url_name and 'goal' in url_name %}active{% endif %}" href="{% url 'goal_list' %}">
+                    <i class="bi bi-piggy-bank"></i> Savings goals
+                </a>
+                <a class="ft-nav-link {% if url_name and 'alert' in url_name %}active{% endif %}" href="{% url 'alert_list' %}">
+                    <i class="bi bi-bell"></i> Alerts
+                    {% if unread_alerts_count %}<span class="ft-nav-badge">{{ unread_alerts_count }}</span>{% endif %}
+                </a>
+            </nav>
+
+            <div class="ft-sidebar-foot">
+                <a class="ft-user {% if url_name == 'profile' %}active{% endif %}" href="{% url 'profile' %}">
+                    <span class="ft-avatar">{{ user.username|first|upper }}</span>
+                    <span class="ft-user-text">
+                        <strong>{% if user.first_name %}{{ user.first_name }} {{ user.last_name }}{% else %}{{ user.username }}{% endif %}</strong>
+                        <small>My profile</small>
+                    </span>
+                </a>
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="ft-logout" title="Log out"><i class="bi bi-box-arrow-right"></i><span class="visually-hidden">Log out</span></button>
+                </form>
+            </div>
+        </div>
+    </aside>
+{% else %}
+    {# ---------- Public side panel (login, register, password reset) ---------- #}
+    <div class="ft-auth-side d-none d-lg-flex">
+        <a class="ft-brand" href="{% url 'login' %}">
+            <span class="ft-brand-mark"><i class="bi bi-graph-up-arrow"></i></span>
+            Fin<span>Track</span>
+        </a>
+        <div>
+            <h1 class="ft-auth-headline">Know where every dinar goes.</h1>
+            <p class="ft-auth-lead">Track your accounts, set monthly budgets and watch your savings goals grow, all in one place.</p>
+            <ul class="ft-auth-points">
+                <li><i class="bi bi-check-circle-fill"></i> Accounts and transactions in TND, EUR and USD</li>
+                <li><i class="bi bi-check-circle-fill"></i> Budget alerts at 80% and 100%</li>
+                <li><i class="bi bi-check-circle-fill"></i> Charts that show your month at a glance</li>
             </ul>
         </div>
+        <small class="ft-auth-copy">© FinTrack · personal finance for students</small>
     </div>
-</nav>
+{% endif %}
+
+    <div class="ft-main">
+        {% if user.is_authenticated %}
+        <header class="ft-topbar">
+            <button class="btn ft-icon-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#ftSidebar" aria-controls="ftSidebar" aria-label="Open menu">
+                <i class="bi bi-list"></i>
+            </button>
+            <a class="ft-brand ft-brand-dark d-lg-none" href="{% url 'dashboard' %}">Fin<span>Track</span></a>
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <a href="{% url 'transaction_create' %}" class="btn btn-ft btn-sm d-none d-sm-inline-flex align-items-center"><i class="bi bi-plus-lg me-1"></i>New transaction</a>
+                <a href="{% url 'alert_list' %}" class="btn ft-icon-btn position-relative" aria-label="Alerts">
+                    <i class="bi bi-bell"></i>
+                    {% if unread_alerts_count %}<span class="ft-dot">{{ unread_alerts_count }}</span>{% endif %}
+                </a>
+            </div>
+        </header>
+        {% endif %}
+
+        <main class="{% if user.is_authenticated %}ft-content{% else %}ft-auth-main{% endif %}">
+            {% if not user.is_authenticated %}
+            <a class="ft-brand ft-brand-dark d-lg-none mb-4" href="{% url 'login' %}">
+                <span class="ft-brand-mark"><i class="bi bi-graph-up-arrow"></i></span>
+                Fin<span>Track</span>
+            </a>
+            {% endif %}
+            <div class="{% if not user.is_authenticated %}ft-auth-box{% endif %}">
+                {% if messages %}
+                <div class="ft-messages">
+                    {% for message in messages %}
+                    <div class="alert {% if message.tags == 'error' %}alert-danger{% elif message.tags %}alert-{{ message.tags }}{% else %}alert-info{% endif %} alert-dismissible fade show" role="alert">
+                        <i class="bi {% if message.tags == 'success' %}bi-check-circle-fill{% elif message.tags == 'error' %}bi-exclamation-octagon-fill{% elif message.tags == 'warning' %}bi-exclamation-triangle-fill{% else %}bi-info-circle-fill{% endif %} me-2"></i>{{ message.message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+
+        {% if user.is_authenticated %}
+        <footer class="ft-footer">© FinTrack · personal finance for students</footer>
+        {% endif %}
+    </div>
+</div>
+{% endwith %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

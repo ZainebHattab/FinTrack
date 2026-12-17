@@ -1,0 +1,14 @@
+{% extends 'partials/confirm_delete_base.html' %}
+
+{% block title %}Delete transaction{% endblock %}
+{% block heading %}Delete this transaction?{% endblock %}
+{% block warning %}The balance of the account and your budgets will be updated. This cannot be undone.{% endblock %}
+{% block cancel_url %}{% url 'transaction_list' %}{% endblock %}
+
+{% block details %}
+<li><span>Date</span><span>{{ transaction.date|date:"d M Y" }}</span></li>
+<li><span>Account</span><span>{{ transaction.account.name }}</span></li>
+<li><span>Category</span><span>{{ transaction.category.name }}</span></li>
+<li><span>Amount</span><span class="ft-amount {{ transaction.type }}">{% if transaction.type == 'income' %}+{% else %}−{% endif %}{{ transaction.amount }} {{ transaction.currency }}</span></li>
+{% if transaction.description %}<li><span>Description</span><span>{{ transaction.description }}</span></li>{% endif %}
+{% endblock %}

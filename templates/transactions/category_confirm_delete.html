@@ -1,35 +1,11 @@
-{% extends 'base.html' %}
+{% extends 'partials/confirm_delete_base.html' %}
 
-{% block title %}Delete transaction{% endblock %}
+{% block title %}Delete category{% endblock %}
+{% block heading %}Delete this category?{% endblock %}
+{% block warning %}A category that is used by transactions cannot be deleted. Move or delete those transactions first.{% endblock %}
+{% block cancel_url %}{% url 'category_list' %}{% endblock %}
 
-{% block content %}
-<h1 class="h3 mb-3">Delete transaction</h1>
-
-<div class="card mb-3">
-  <div class="card-body">
-    <p class="mb-3">Are you sure you want to delete this transaction?</p>
-    <ul class="list-unstyled mb-0">
-      <li><strong>Date:</strong> {{ transaction.date }}</li>
-      <li><strong>Account:</strong> {{ transaction.account.name }}</li>
-      <li><strong>Category:</strong> {{ transaction.category.name }}</li>
-      <li>
-        <strong>Amount:</strong>
-        <span class="{% if transaction.type == 'income' %}text-success{% else %}text-danger{% endif %}">
-          {% if transaction.type == 'income' %}+{% else %}-{% endif %}{{ transaction.amount }} {{ transaction.currency }}
-        </span>
-      </li>
-      {% if transaction.description %}
-      <li><strong>Description:</strong> {{ transaction.description }}</li>
-      {% endif %}
-    </ul>
-  </div>
-</div>
-
-<p class="text-muted">This will also update the balance of the account.</p>
-
-<form method="post">
-  {% csrf_token %}
-  <button type="submit" class="btn btn-danger">Yes, delete</button>
-  <a href="{% url 'transaction_list' %}" class="btn btn-secondary">Cancel</a>
-</form>
+{% block details %}
+<li><span>Name</span><span>{{ category.name }}</span></li>
+<li><span>Type</span><span>{{ category.get_type_display }}</span></li>
 {% endblock %}

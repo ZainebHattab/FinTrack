@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% block title %}Alerts{% endblock %}
+
+{% block content %}
+<div class="ft-page-head">
+    <div>
+        <h1 class="ft-page-title">Alerts</h1>
+        <p class="ft-page-sub">Raised when a budget reaches 80% or 100% of its limit.</p>
+    </div>
+    {% if unread_alerts_count %}
+    <form method="post" action="{% url 'alert_mark_all_read' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-light-ft"><i class="bi bi-check2-all me-1"></i>Mark all as read</button>
+    </form>
+    {% endif %}
+</div>
+
+<div class="ft-card">
+    {% if alerts %}
+        {% for alert in alerts %}
+        <div class="ft-alert-item {% if alert.is_read %}read{% else %}unread{% endif %}">
+            {% if alert.threshold == 100 %}
+                <span class="ft-tx-icon ft-tone-red"><i class="bi bi-exclamation-octagon"></i></span>
+            {% else %}
+                <span class="ft-tx-icon ft-tone-amber"><i class="bi bi-exclamation-triangle"></i></span>
+            {% endif %}
+            <div class="flex-grow-1">
+                <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                    <span class="ft-pill {% if alert.threshold == 100 %}ft-tone-red{% else %}ft-tone-amber{% endif %}">{{ alert.threshold }}%</span>
+                    <span class="small fw-semibold ft-muted">{{ alert.budget.category.name }}</span>
+                    {% if not alert.is_read %}<span class="ft-unread-dot" title="Unread"></span>{% endif %}
+                </div>
+                <div class="ft-alert-msg">{{ alert.message }}</div>
+                <div class="small ft-muted mt-1">{{ alert.created_at|date:"d M Y, H:i" }}</div>
+            </div>
+            {% if not alert.is_read %}
+            <form method="post" action="{% url 'alert_mark_read' alert.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-light-ft text-nowrap">Mark as read</button>
+            </form>
+            {% endif %}
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="ft-empty">
+            <div class="ft-empty-icon"><i class="bi bi-bell"></i></div>
+            <h3>You're all clear</h3>
+            <p>No alerts right now. We'll let you know here when a budget gets close to its limit.</p>
+            <a href="{% url 'budget_list' %}" class="btn btn-light-ft">View budgets</a>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -3,32 +3,40 @@
 {% block title %}{% if category %}Edit category{% else %}New category{% endif %}{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-3">{% if category %}Edit category{% else %}New category{% endif %}</h1>
+<div class="ft-page-head">
+    <div>
+        <div class="ft-breadcrumb"><a href="{% url 'category_list' %}"><i class="bi bi-arrow-left me-1"></i>Categories</a></div>
+        <h1 class="ft-page-title">{% if category %}Edit category{% else %}New category{% endif %}</h1>
+    </div>
+</div>
 
-<form method="post" action="">
-  {% csrf_token %}
-  {{ form.non_field_errors }}
+<div class="row">
+    <div class="col-lg-6 col-xl-5">
+        <div class="ft-card">
+            <div class="card-body">
+                <form method="post" action="" class="ft-form" novalidate>
+                    {% csrf_token %}
+                    {{ form.non_field_errors }}
 
-  <div class="mb-3">
-    <label for="{{ form.name.id_for_label }}" class="form-label">Name</label>
-    {{ form.name }}
-    {{ form.name.errors }}
-  </div>
+                    {% include 'partials/field.html' with field=form.name %}
 
-  {% if category %}
-  <div class="mb-3">
-    <label class="form-label">Type</label>
-    <p class="form-control-plaintext">{{ category.get_type_display }}</p>
-  </div>
-  {% else %}
-  <div class="mb-3">
-    <label for="{{ form.type.id_for_label }}" class="form-label">Type</label>
-    {{ form.type }}
-    {{ form.type.errors }}
-  </div>
-  {% endif %}
+                    {% if category %}
+                    <div class="mb-3">
+                        <span class="form-label d-block">Type</span>
+                        <span class="ft-pill {% if category.type == 'income' %}ft-tone-green{% else %}ft-tone-red{% endif %}">{{ category.get_type_display }}</span>
+                        <span class="form-text">The type of a category cannot be changed.</span>
+                    </div>
+                    {% else %}
+                    {% include 'partials/field.html' with field=form.type %}
+                    {% endif %}
 
-  <button type="submit" class="btn btn-primary">Save</button>
-  <a href="{% url 'category_list' %}" class="btn btn-secondary">Cancel</a>
-</form>
+                    <div class="ft-form-actions">
+                        <button type="submit" class="btn btn-ft">{% if category %}Save changes{% else %}Create category{% endif %}</button>
+                        <a href="{% url 'category_list' %}" class="btn btn-light-ft">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

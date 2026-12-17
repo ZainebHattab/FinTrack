@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if goal %}Edit goal{% else %}New goal{% endif %}{% endblock %}
+
+{% block content %}
+<div class="ft-page-head">
+    <div>
+        <div class="ft-breadcrumb">
+            {% if goal %}<a href="{% url 'goal_detail' goal.pk %}"><i class="bi bi-arrow-left me-1"></i>{{ goal.name }}</a>
+            {% else %}<a href="{% url 'goal_list' %}"><i class="bi bi-arrow-left me-1"></i>Savings goals</a>{% endif %}
+        </div>
+        <h1 class="ft-page-title">{% if goal %}Edit goal{% else %}New savings goal{% endif %}</h1>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-7 col-xl-6">
+        <div class="ft-card">
+            <div class="card-body">
+                <form method="post" action="" class="ft-form" novalidate>
+                    {% csrf_token %}
+                    {{ form.non_field_errors }}
+
+                    {% include 'partials/field.html' with field=form.name label='Goal name' %}
+                    <div class="row">
+                        <div class="col-sm-5">{% include 'partials/field.html' with field=form.currency %}</div>
+                        <div class="col-sm-7">{% include 'partials/field.html' with field=form.target_amount label='Target amount' %}</div>
+                    </div>
+                    {% include 'partials/field.html' with field=form.deadline %}
+
+                    <div class="ft-form-actions">
+                        <button type="submit" class="btn btn-ft">{% if goal %}Save changes{% else %}Create goal{% endif %}</button>
+                        <a href="{% if goal %}{% url 'goal_detail' goal.pk %}{% else %}{% url 'goal_list' %}{% endif %}" class="btn btn-light-ft">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

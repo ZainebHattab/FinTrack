@@ -3,41 +3,52 @@
 {% block title %}Categories{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h3">Categories</h1>
-  <a href="{% url 'category_create' %}" class="btn btn-primary">Add category</a>
+<div class="ft-page-head">
+    <div>
+        <h1 class="ft-page-title">Categories</h1>
+        <p class="ft-page-sub">Group your income and expenses. Each transaction belongs to one category.</p>
+    </div>
+    <a href="{% url 'category_create' %}" class="btn btn-ft"><i class="bi bi-plus-lg me-1"></i>Add category</a>
 </div>
 
 {% if categories %}
-<table class="table table-striped align-middle">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Type</th>
-      <th class="text-end">Actions</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for category in categories %}
-    <tr>
-      <td>{{ category.name }}</td>
-      <td>
-        <span class="badge {% if category.type == 'income' %}bg-success{% else %}bg-danger{% endif %}">
-          {{ category.get_type_display }}
-        </span>
-      </td>
-      <td class="text-end">
-        <a href="{% url 'category_update' category.pk %}" class="btn btn-sm btn-outline-secondary">Edit</a>
-        <a href="{% url 'category_delete' category.pk %}" class="btn btn-sm btn-outline-danger">Delete</a>
-      </td>
-    </tr>
+<div class="row g-3">
+    {% regroup categories by get_type_display as groups %}
+    {% for group in groups %}
+    <div class="col-lg-6">
+        <div class="ft-card h-100">
+            <div class="ft-card-head">
+                <h2 class="ft-card-title">
+                    {% if group.list.0.type == 'income' %}<i class="bi bi-arrow-down-left-circle text-success me-1"></i>{% else %}<i class="bi bi-arrow-up-right-circle text-danger me-1"></i>{% endif %}
+                    {{ group.grouper }}
+                </h2>
+                <span class="ft-pill ft-tone-navy">{{ group.list|length }}</span>
+            </div>
+            <table class="table ft-table">
+                <tbody>
+                    {% for category in group.list %}
+                    <tr>
+                        <td class="fw-semibold">{{ category.name }}</td>
+                        <td class="text-end text-nowrap">
+                            <a href="{% url 'category_update' category.pk %}" class="btn btn-sm btn-light-ft btn-icon" title="Edit"><i class="bi bi-pencil"></i><span class="visually-hidden">Edit</span></a>
+                            <a href="{% url 'category_delete' category.pk %}" class="btn btn-sm btn-soft-danger btn-icon" title="Delete"><i class="bi bi-trash3"></i><span class="visually-hidden">Delete</span></a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
     {% endfor %}
-  </tbody>
-</table>
+</div>
 {% else %}
-<div class="text-center text-muted py-5">
-  <p>You have no categories yet.</p>
-  <a href="{% url 'category_create' %}" class="btn btn-primary">Create your first category</a>
+<div class="ft-card">
+    <div class="ft-empty">
+        <div class="ft-empty-icon"><i class="bi bi-tags"></i></div>
+        <h3>No categories yet</h3>
+        <p>Create categories like Food, Transport or Salary to organise your transactions.</p>
+        <a href="{% url 'category_create' %}" class="btn btn-ft"><i class="bi bi-plus-lg me-1"></i>Create your first category</a>
+    </div>
 </div>
 {% endif %}
 {% endblock %}

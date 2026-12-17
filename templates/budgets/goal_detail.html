@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ goal.name }}{% endblock %}
+
+{% block content %}
+<div class="ft-page-head">
+    <div>
+        <div class="ft-breadcrumb"><a href="{% url 'goal_list' %}"><i class="bi bi-arrow-left me-1"></i>Savings goals</a></div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h1 class="ft-page-title">{{ goal.name }}</h1>
+            {% include 'partials/goal_status.html' %}
+        </div>
+        <p class="ft-page-sub">{% if goal.deadline %}Deadline: {{ goal.deadline|date:"d F Y" }}{% else %}No deadline{% endif %}</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'goal_update' goal.pk %}" class="btn btn-light-ft"><i class="bi bi-pencil me-1"></i>Edit</a>
+        <a href="{% url 'goal_delete' goal.pk %}" class="btn btn-soft-danger"><i class="bi bi-trash3 me-1"></i>Delete</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="ft-card mb-3">
+            <div class="card-body">
+                <div class="row g-3 mb-4">
+                    <div class="col-sm-4">
+                        <p class="ft-stat-label">Saved</p>
+                        <p class="ft-stat-value text-success">{{ goal.saved }}<small>{{ goal.currency }}</small></p>
+                    </div>
+                    <div class="col-sm-4">
+                        <p class="ft-stat-label">Target</p>
+                        <p class="ft-stat-value">{{ goal.target_amount }}<small>{{ goal.currency }}</small></p>
+                    </div>
+                    <div class="col-sm-4">
+                        <p class="ft-stat-label">Remaining</p>
+                        <p class="ft-stat-value">{{ goal.remaining }}<small>{{ goal.currency }}</small></p>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between small fw-semibold mb-2">
+                    <span class="ft-muted">Progress</span>
+                    <span>{{ goal.percent }}%</span>
+                </div>
+                <div class="progress ft-progress ft-progress-lg" role="progressbar" aria-label="Goal progress" aria-valuenow="{{ goal.bar_percent }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar {% if goal.status == 'achieved' %}bg-success{% elif goal.status == 'overdue' %}bg-danger{% else %}bg-primary{% endif %}" style="width: {{ goal.bar_percent }}%"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="ft-card">
+            <div class="ft-card-head">
+                <h2 class="ft-card-title">Contributions</h2>
+                <span class="ft-muted small">{{ contributions|length }} total</span>
+            </div>
+            {% if contributions %}
+            <div class="table-responsive">
+                <table class="table ft-table">
+                    <thead><tr><th>Date</th><th class="text-end">Amount</th><th class="text-end"></th></tr></thead>
+                    <tbody>
+                        {% for contribution in contributions %}
+                        <tr>
+                            <td>{{ contribution.date|date:"d M Y" }}</td>
+                            <td class="text-end ft-amount income">+{{ contribution.amount }} {{ goal.currency }}</td>
+                            <td class="text-end">
+                                <form method="post" action="{% url 'contribution_delete' contribution.pk %}" class="d-inline" onsubmit="return confirm('Delete this contribution?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-soft-danger btn-icon" title="Delete contribution"><i class="bi bi-trash3"></i><span class="visually-hidden">Delete</span></button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="ft-empty ft-empty-sm">
+                <div class="ft-empty-icon"><i class="bi bi-coin"></i></div>
+                <h3>No contributions yet</h3>
+                <p>Add your first contribution with the form.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="ft-card">
+            <div class="ft-card-head"><h2 class="ft-card-title"><i class="bi bi-plus-circle me-1 text-success"></i>Add a contribution</h2></div>
+            <div class="card-body">
+                <form method="post" action="{% url 'goal_contribute' goal.pk %}" class="ft-form">
+                    {% csrf_token %}
+                    {{ form.non_field_errors }}
+                    {% include 'partials/field.html' with field=form.amount prefix=goal.currency %}
+                    {% include 'partials/field.html' with field=form.date %}
+                    <button type="submit" class="btn btn-ft w-100">Add contribution</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

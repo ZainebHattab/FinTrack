@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if account %}Edit account{% else %}New account{% endif %}{% endblock %}
+
+{% block content %}
+<div class="ft-page-head">
+    <div>
+        <div class="ft-breadcrumb"><a href="{% url 'account_list' %}"><i class="bi bi-arrow-left me-1"></i>Accounts</a></div>
+        <h1 class="ft-page-title">{% if account %}Edit “{{ account.name }}”{% else %}New account{% endif %}</h1>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-7 col-xl-6">
+        <div class="ft-card">
+            <div class="card-body">
+                <form method="post" action="" class="ft-form" novalidate>
+                    {% csrf_token %}
+                    {{ form.non_field_errors }}
+
+                    {% include 'partials/field.html' with field=form.name %}
+                    <div class="row">
+                        <div class="col-sm-6">{% include 'partials/field.html' with field=form.type %}</div>
+                        <div class="col-sm-6">{% include 'partials/field.html' with field=form.currency %}</div>
+                    </div>
+                    {% include 'partials/field.html' with field=form.initial_balance %}
+
+                    <div class="ft-form-actions">
+                        <button type="submit" class="btn btn-ft">{% if account %}Save changes{% else %}Create account{% endif %}</button>
+                        <a href="{% url 'account_list' %}" class="btn btn-light-ft">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+
+{% block title %}Import transactions{% endblock %}
+
+{% block content %}
+<div class="ft-page-head">
+    <div>
+        <div class="ft-breadcrumb"><a href="{% url 'transaction_list' %}"><i class="bi bi-arrow-left me-1"></i>Transactions</a></div>
+        <h1 class="ft-page-title">Import from CSV</h1>
+        <p class="ft-page-sub">All rows go into one account and one category. If any row is invalid, nothing is imported.</p>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        {% if row_errors %}
+        <div class="ft-card mb-3 border-danger-subtle">
+            <div class="ft-card-head">
+                <h2 class="ft-card-title text-danger"><i class="bi bi-exclamation-octagon me-1"></i>{{ row_errors_count }} invalid row{{ row_errors_count|pluralize }}</h2>
+                {% if row_errors_count > row_errors|length %}<span class="small ft-muted">showing the first {{ row_errors|length }}</span>{% endif %}
+            </div>
+            <div class="table-responsive" style="max-height: 320px;">
+                <table class="table ft-table">
+                    <thead><tr><th style="width: 90px;">Row</th><th>Problem</th></tr></thead>
+                    <tbody>
+                        {% for error in row_errors %}
+                        <tr><td class="fw-semibold">{{ error.row }}</td><td class="text-danger">{{ error.message }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="ft-card">
+            <div class="card-body">
+                <form method="post" action="" enctype="multipart/form-data" class="ft-form" novalidate>
+                    {% csrf_token %}
+                    {{ form.non_field_errors }}
+
+                    <div class="row">
+                        <div class="col-sm-6">{% include 'partials/field.html' with field=form.account %}</div>
+                        <div class="col-sm-6">{% include 'partials/field.html' with field=form.category %}</div>
+                    </div>
+                    {% include 'partials/field.html' with field=form.file label='CSV file' %}
+
+                    <div class="ft-form-actions">
+                        <button type="submit" class="btn btn-ft"><i class="bi bi-upload me-1"></i>Import</button>
+                        <a href="{% url 'transaction_list' %}" class="btn btn-light-ft">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="ft-card">
+            <div class="card-body">
+                <h2 class="ft-card-title mb-3"><i class="bi bi-filetype-csv me-1 text-success"></i>File format</h2>
+                <ul class="small ft-muted ps-3 mb-3">
+                    <li>UTF-8, comma-separated, at most 1 MB and 1000 rows.</li>
+                    <li>Header must be exactly <code>date,amount,description</code>.</li>
+                    <li><code>date</code> as <code>YYYY-MM-DD</code>.</li>
+                    <li><code>amount</code> greater than 0, dot as decimal separator, at most 2 decimals.</li>
+                    <li><code>description</code> is optional, max 200 characters.</li>
+                </ul>
+                <pre class="bg-light rounded-3 p-3 small mb-3"><code>date,amount,description
+2026-12-01,12.50,Lunch
+2026-12-02,3.20,Bus ticket</code></pre>
+                <a href="{% url 'transaction_import_template' %}" class="btn btn-light-ft w-100"><i class="bi bi-download me-1"></i>Download the template</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

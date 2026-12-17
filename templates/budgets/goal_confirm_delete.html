@@ -1,0 +1,12 @@
+{% extends 'partials/confirm_delete_base.html' %}
+
+{% block title %}Delete goal{% endblock %}
+{% block heading %}Delete this savings goal?{% endblock %}
+{% block warning %}Deleting a goal also deletes all of its contributions. This cannot be undone.{% endblock %}
+{% block cancel_url %}{% url 'goal_list' %}{% endblock %}
+
+{% block details %}
+<li><span>Goal</span><span>{{ goal.name }}</span></li>
+<li><span>Target</span><span>{{ goal.target_amount }} {{ goal.currency }}</span></li>
+<li><span>Saved so far</span><span>{{ goal.saved }} {{ goal.currency }}</span></li>
+{% endblock %}

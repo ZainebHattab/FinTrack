@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+
+{% block title %}Budgets{% endblock %}
+
+{% block content %}
+<div class="ft-page-head">
+    <div>
+        <h1 class="ft-page-title">Budgets</h1>
+        <p class="ft-page-sub">Monthly spending limits per category. You get an alert at 80% and at 100%.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <div class="ft-month">
+            <a href="?month={{ prev_month }}" aria-label="Previous month"><i class="bi bi-chevron-left"></i></a>
+            <span>{{ month|date:"F Y" }}</span>
+            <a href="?month={{ next_month }}" aria-label="Next month"><i class="bi bi-chevron-right"></i></a>
+        </div>
+        <a href="{% url 'budget_create' %}" class="btn btn-ft"><i class="bi bi-plus-lg me-1"></i>New budget</a>
+    </div>
+</div>
+
+{% if budgets %}
+<div class="row g-3">
+    {% for budget in budgets %}
+    <div class="col-md-6 col-xl-4">
+        <div class="ft-card ft-meter-card">
+            <div class="ft-meter-top">
+                <div>
+                    <p class="ft-meter-name">{{ budget.category.name }}</p>
+                    <span class="ft-muted small">Limit {{ budget.limit_amount }} {{ budget.currency }}</span>
+                </div>
+                {% if budget.status == 'exceeded' %}
+                    <span class="ft-pill ft-tone-red"><i class="bi bi-exclamation-octagon"></i>Exceeded</span>
+                {% elif budget.status == 'warning' %}
+                    <span class="ft-pill ft-tone-amber"><i class="bi bi-exclamation-triangle"></i>Almost there</span>
+                {% else %}
+                    <span class="ft-pill ft-tone-green"><i class="bi bi-check2"></i>On track</span>
+                {% endif %}
+            </div>
+
+            <div class="d-flex align-items-baseline gap-2 mb-2">
+                <span class="ft-stat-value">{{ budget.spent }}</span>
+                <span class="ft-muted small">{{ budget.currency }} spent</span>
+                <span class="ms-auto fw-bold {% if budget.status == 'exceeded' %}text-danger{% elif budget.status == 'warning' %}text-warning{% else %}text-success{% endif %}">{{ budget.percent }}%</span>
+            </div>
+            <div class="progress ft-progress" role="progressbar" aria-label="{{ budget.category.name }} budget used" aria-valuenow="{{ budget.bar_percent }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar {% if budget.status == 'exceeded' %}bg-danger{% elif budget.status == 'warning' %}bg-warning{% else %}bg-success{% endif %}" style="width: {{ budget.bar_percent }}%"></div>
+            </div>
+
+            <div class="ft-meter-foot">
+                <span class="small {% if budget.remaining < 0 %}text-danger fw-semibold{% else %}ft-muted{% endif %}">
+                    {% if budget.remaining < 0 %}Over by {{ budget.remaining|stringformat:".2f"|slice:"1:" }}{% else %}{{ budget.remaining }} left{% endif %} {{ budget.currency }}
+                </span>
+                <div class="d-flex gap-1">
+                    <a href="{% url 'budget_update' budget.pk %}" class="btn btn-sm btn-light-ft btn-icon" title="Edit"><i class="bi bi-pencil"></i><span class="visually-hidden">Edit</span></a>
+                    <a href="{% url 'budget_delete' budget.pk %}" class="btn btn-sm btn-soft-danger btn-icon" title="Delete"><i class="bi bi-trash3"></i><span class="visually-hidden">Delete</span></a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="ft-card">
+    <div class="ft-empty">
+        <div class="ft-empty-icon"><i class="bi bi-pie-chart"></i></div>
+        <h3>No budgets for {{ month|date:"F Y" }}</h3>
+        <p>Set a monthly limit on an expense category, like Food or Transport, and FinTrack will warn you before you overspend.</p>
+        <a href="{% url 'budget_create' %}" class="btn btn-ft"><i class="bi bi-plus-lg me-1"></i>Create a budget</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

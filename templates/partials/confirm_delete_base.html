@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6 col-xl-5">
+        <div class="ft-card">
+            <div class="card-body text-center p-4 p-md-5">
+                <div class="ft-danger-icon mb-3"><i class="bi bi-trash3"></i></div>
+                <h1 class="h4 ft-title mb-2">{% block heading %}Delete?{% endblock %}</h1>
+                <p class="ft-muted mb-4">{% block warning %}This cannot be undone.{% endblock %}</p>
+
+                <ul class="ft-detail-list text-start mb-4">
+                    {% block details %}{% endblock %}
+                </ul>
+
+                <form method="post" class="d-flex gap-2 justify-content-center">
+                    {% csrf_token %}
+                    <a href="{% block cancel_url %}#{% endblock %}" class="btn btn-light-ft px-4">Cancel</a>
+                    <button type="submit" class="btn btn-danger px-4"><i class="bi bi-trash3 me-1"></i>Yes, delete</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

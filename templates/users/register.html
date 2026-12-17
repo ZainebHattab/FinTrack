@@ -1,35 +1,23 @@
 {% extends 'base.html' %}
 
-{% block title %}Register{% endblock %}
+{% block title %}Create an account{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-6 col-lg-5">
-        <div class="card ft-card">
-            <div class="card-body">
-                <h2 class="ft-title mb-1">Create your account</h2>
-                <p class="ft-subtitle mb-4">Start tracking your finances today.</p>
+<h2 class="ft-title mb-1">Create your account</h2>
+<p class="ft-subtitle mb-4">Start tracking your finances in a minute. It's free.</p>
 
-                <form method="post">
-                    {% csrf_token %}
-                    {{ form.non_field_errors }}
+<form method="post" class="ft-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
 
-                    {% for field in form %}
-                        <div class="mb-3">
-                            {{ field.label_tag }}
-                            {{ field }}
-                            {{ field.errors }}
-                        </div>
-                    {% endfor %}
+    {% for field in form %}
+        {% include 'partials/field.html' with field=field %}
+    {% endfor %}
 
-                    <button type="submit" class="btn btn-ft w-100 mt-2">Register</button>
-                </form>
+    <button type="submit" class="btn btn-ft w-100 mt-2">Create account</button>
+</form>
 
-                <p class="text-center mt-4 mb-0">
-                    Already have an account? <a href="{% url 'login' %}">Log in</a>
-                </p>
-            </div>
-        </div>
-    </div>
-</div>
+<p class="text-center mt-4 mb-0 ft-muted">
+    Already have an account? <a href="{% url 'login' %}" class="fw-semibold">Log in</a>
+</p>
 {% endblock %}

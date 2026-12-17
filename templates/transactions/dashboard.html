@@ -1,0 +1,266 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="ft-page-head">
+    <div>
+        <h1 class="ft-page-title">Hello{% if user.first_name %}, {{ user.first_name }}{% else %}, {{ user.username }}{% endif %} 👋</h1>
+        <p class="ft-page-sub">Here is your money for {{ month|date:"F Y" }}, in {{ currency }}.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        {% if currencies|length > 1 %}
+        <div class="ft-seg" role="group" aria-label="Currency">
+            {% for code in currencies %}
+            <a href="?currency={{ code }}&month={{ month|date:'Y-m' }}" class="{% if code == currency %}active{% endif %}">{{ code }}</a>
+            {% endfor %}
+        </div>
+        {% endif %}
+        <div class="ft-month">
+            <a href="?currency={{ currency }}&month={{ prev_month }}" aria-label="Previous month"><i class="bi bi-chevron-left"></i></a>
+            <span>{{ month|date:"F Y" }}</span>
+            <a href="?currency={{ currency }}&month={{ next_month }}" aria-label="Next month"><i class="bi bi-chevron-right"></i></a>
+        </div>
+    </div>
+</div>
+
+{# ---------- Summary tiles ---------- #}
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="ft-card ft-stat">
+            <span class="ft-stat-icon ft-tone-green"><i class="bi bi-arrow-down-left"></i></span>
+            <div>
+                <p class="ft-stat-label">Income</p>
+                <p class="ft-stat-value">{{ summary.income }}<small>{{ currency }}</small></p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="ft-card ft-stat">
+            <span class="ft-stat-icon ft-tone-red"><i class="bi bi-arrow-up-right"></i></span>
+            <div>
+                <p class="ft-stat-label">Expenses</p>
+                <p class="ft-stat-value">{{ summary.expense }}<small>{{ currency }}</small></p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="ft-card ft-stat">
+            <span class="ft-stat-icon {% if summary.net < 0 %}ft-tone-red{% else %}ft-tone-blue{% endif %}"><i class="bi bi-wallet2"></i></span>
+            <div>
+                <p class="ft-stat-label">Net this month</p>
+                <p class="ft-stat-value {% if summary.net < 0 %}text-danger{% endif %}">{{ summary.net }}<small>{{ currency }}</small></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    {# ---------- Monthly trend ---------- #}
+    <div class="col-xl-8">
+        <div class="ft-card h-100">
+            <div class="ft-card-head">
+                <h2 class="ft-card-title">Income vs expenses</h2>
+                <span class="small ft-muted">Last 6 months</span>
+            </div>
+            <div class="ft-card-body">
+                {% if monthly_trend.labels %}
+                <div class="ft-chart"><canvas id="trendChart" aria-label="Income and expenses over the last 6 months" role="img"></canvas></div>
+                {% else %}
+                <div class="ft-empty ft-empty-sm">
+                    <div class="ft-empty-icon"><i class="bi bi-bar-chart"></i></div>
+                    <h3>No data yet</h3>
+                    <p>Add transactions to see how your month compares.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# ---------- Spending by category ---------- #}
+    <div class="col-xl-4">
+        <div class="ft-card h-100">
+            <div class="ft-card-head">
+                <h2 class="ft-card-title">Spending by category</h2>
+                <span class="small ft-muted">{{ month|date:"M Y" }}</span>
+            </div>
+            <div class="ft-card-body">
+                {% if spending_by_category.labels %}
+                <div class="ft-chart ft-chart-sm"><canvas id="categoryChart" aria-label="Expenses by category" role="img"></canvas></div>
+                <ul class="list-unstyled small mt-3 mb-0" id="categoryLegend"></ul>
+                {% else %}
+                <div class="ft-empty ft-empty-sm">
+                    <div class="ft-empty-icon"><i class="bi bi-pie-chart"></i></div>
+                    <h3>No expenses this month</h3>
+                    <p>Expenses in {{ currency }} will show up here.</p>
+                    <a href="{% url 'transaction_create' %}" class="btn btn-sm btn-ft">Add an expense</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# ---------- Balance per account ---------- #}
+    <div class="col-xl-8">
+        <div class="ft-card h-100">
+            <div class="ft-card-head">
+                <h2 class="ft-card-title">Balance per account</h2>
+                <a href="{% url 'account_list' %}" class="small link-quiet">All accounts <i class="bi bi-arrow-right"></i></a>
+            </div>
+            <div class="ft-card-body">
+                {% if balance_per_account.labels %}
+                <div class="ft-chart ft-chart-sm"><canvas id="accountChart" aria-label="Current balance of each account" role="img"></canvas></div>
+                {% else %}
+                <div class="ft-empty ft-empty-sm">
+                    <div class="ft-empty-icon"><i class="bi bi-wallet2"></i></div>
+                    <h3>No {{ currency }} accounts</h3>
+                    <p>Create an account in {{ currency }} to see its balance here.</p>
+                    <a href="{% url 'account_create' %}" class="btn btn-sm btn-ft">Add an account</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# ---------- Quick actions ---------- #}
+    <div class="col-xl-4">
+        <div class="ft-card h-100">
+            <div class="ft-card-head"><h2 class="ft-card-title">Quick actions</h2></div>
+            <div class="ft-card-body d-grid gap-2">
+                <a href="{% url 'transaction_create' %}" class="btn btn-light-ft text-start"><i class="bi bi-plus-circle me-2 text-success"></i>Add a transaction</a>
+                <a href="{% url 'budget_list' %}?month={{ month|date:'Y-m' }}" class="btn btn-light-ft text-start"><i class="bi bi-pie-chart me-2 text-primary"></i>Check this month's budgets</a>
+                <a href="{% url 'goal_list' %}" class="btn btn-light-ft text-start"><i class="bi bi-piggy-bank me-2 text-warning"></i>Add to a savings goal</a>
+                <a href="{% url 'transaction_import' %}" class="btn btn-light-ft text-start"><i class="bi bi-upload me-2 ft-muted"></i>Import a CSV file</a>
+                {% if unread_alerts_count %}
+                <a href="{% url 'alert_list' %}" class="btn btn-soft-danger text-start"><i class="bi bi-bell me-2"></i>{{ unread_alerts_count }} unread alert{{ unread_alerts_count|pluralize }}</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ spending_by_category|json_script:"spending-data" }}
+{{ monthly_trend|json_script:"trend-data" }}
+{{ balance_per_account|json_script:"balance-data" }}
+{{ currency|json_script:"currency-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<script>
+(function () {
+    const read = (id) => JSON.parse(document.getElementById(id).textContent);
+    const spending = read('spending-data');
+    const trend = read('trend-data');
+    const balances = read('balance-data');
+    const currency = read('currency-data');
+
+    const GREEN = '#1faa73', RED = '#e5484d', NAVY = '#0f2a43', GRID = '#edf1f5';
+    const PALETTE = ['#1faa73', '#3b82f6', '#f5a524', '#e5484d', '#8b5cf6', '#14b8a6', '#ec4899', '#64748b', '#0f2a43', '#84cc16'];
+    const fmt = (v) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + currency;
+
+    Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+    Chart.defaults.color = '#6c7a89';
+    Chart.defaults.plugins.tooltip.backgroundColor = NAVY;
+    Chart.defaults.plugins.tooltip.padding = 10;
+    Chart.defaults.plugins.tooltip.cornerRadius = 8;
+
+    const monthName = (ym) => {
+        const [y, m] = ym.split('-').map(Number);
+        return new Date(y, m - 1, 1).toLocaleString(undefined, { month: 'short' });
+    };
+
+    // Income vs expenses (last 6 months)
+    const trendEl = document.getElementById('trendChart');
+    if (trendEl && trend.labels.length) {
+        new Chart(trendEl, {
+            type: 'bar',
+            data: {
+                labels: trend.labels.map(monthName),
+                datasets: [
+                    { label: 'Income', data: trend.income, backgroundColor: GREEN, borderRadius: 6, maxBarThickness: 28 },
+                    { label: 'Expenses', data: trend.expense, backgroundColor: RED, borderRadius: 6, maxBarThickness: 28 },
+                ],
+            },
+            options: {
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top', align: 'end', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8 } },
+                    tooltip: { callbacks: { title: (items) => trend.labels[items[0].dataIndex], label: (c) => ' ' + c.dataset.label + ': ' + fmt(c.parsed.y) } },
+                },
+                scales: {
+                    x: { grid: { display: false } },
+                    y: { beginAtZero: true, grid: { color: GRID }, border: { display: false } },
+                },
+            },
+        });
+    }
+
+    // Spending by category (doughnut + custom legend)
+    const catEl = document.getElementById('categoryChart');
+    if (catEl && spending.labels.length) {
+        const colors = spending.labels.map((_, i) => PALETTE[i % PALETTE.length]);
+        const total = spending.values.reduce((a, b) => a + b, 0);
+        new Chart(catEl, {
+            type: 'doughnut',
+            data: { labels: spending.labels, datasets: [{ data: spending.values, backgroundColor: colors, borderWidth: 3, borderColor: '#fff', hoverOffset: 6 }] },
+            options: {
+                maintainAspectRatio: false,
+                cutout: '68%',
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: (c) => ' ' + c.label + ': ' + fmt(c.parsed) } },
+                },
+            },
+        });
+        const legend = document.getElementById('categoryLegend');
+        spending.labels.forEach((label, i) => {
+            const pct = total ? Math.round(spending.values[i] * 100 / total) : 0;
+            const li = document.createElement('li');
+            li.className = 'd-flex align-items-center gap-2 py-1';
+            const dot = document.createElement('span');
+            dot.style.cssText = 'width:10px;height:10px;border-radius:3px;background:' + colors[i];
+            const name = document.createElement('span');
+            name.className = 'flex-grow-1';
+            name.textContent = label;
+            const value = document.createElement('span');
+            value.className = 'fw-semibold ft-num';
+            value.textContent = fmt(spending.values[i]);
+            const share = document.createElement('span');
+            share.className = 'ft-muted ft-num';
+            share.style.minWidth = '3ch';
+            share.textContent = pct + '%';
+            li.append(dot, name, value, share);
+            legend.appendChild(li);
+        });
+    }
+
+    // Balance per account (horizontal bars, red when negative)
+    const accEl = document.getElementById('accountChart');
+    if (accEl && balances.labels.length) {
+        new Chart(accEl, {
+            type: 'bar',
+            data: {
+                labels: balances.labels,
+                datasets: [{
+                    label: 'Balance',
+                    data: balances.values,
+                    backgroundColor: balances.values.map((v) => (v < 0 ? RED : NAVY)),
+                    borderRadius: 6,
+                    maxBarThickness: 26,
+                }],
+            },
+            options: {
+                indexAxis: 'y',
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ' ' + fmt(c.parsed.x) } } },
+                scales: {
+                    x: { grid: { color: GRID }, border: { display: false } },
+                    y: { grid: { display: false } },
+                },
+            },
+        });
+    }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{% block title %}Savings goals{% endblock %}
+
+{% block content %}
+<div class="ft-page-head">
+    <div>
+        <h1 class="ft-page-title">Savings goals</h1>
+        <p class="ft-page-sub">Set a target, add contributions and watch your progress.</p>
+    </div>
+    <a href="{% url 'goal_create' %}" class="btn btn-ft"><i class="bi bi-plus-lg me-1"></i>New goal</a>
+</div>
+
+{% if goals %}
+<div class="row g-3">
+    {% for goal in goals %}
+    <div class="col-md-6 col-xl-4">
+        <div class="ft-card ft-meter-card">
+            <div class="ft-meter-top">
+                <div class="d-flex gap-3 align-items-center">
+                    <span class="ft-stat-icon {% if goal.status == 'achieved' %}ft-tone-green{% elif goal.status == 'overdue' %}ft-tone-red{% else %}ft-tone-blue{% endif %}"><i class="bi bi-piggy-bank"></i></span>
+                    <div>
+                        <a href="{% url 'goal_detail' goal.pk %}" class="ft-meter-name text-decoration-none d-block">{{ goal.name }}</a>
+                        <span class="ft-muted small">{% if goal.deadline %}By {{ goal.deadline|date:"d M Y" }}{% else %}No deadline{% endif %}</span>
+                    </div>
+                </div>
+                {% include 'partials/goal_status.html' %}
+            </div>
+
+            <div class="d-flex align-items-baseline gap-2 mb-2">
+                <span class="ft-stat-value">{{ goal.saved }}</span>
+                <span class="ft-muted small">of {{ goal.target_amount }} {{ goal.currency }}</span>
+                <span class="ms-auto fw-bold">{{ goal.percent }}%</span>
+            </div>
+            <div class="progress ft-progress" role="progressbar" aria-label="{{ goal.name }} progress" aria-valuenow="{{ goal.bar_percent }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar {% if goal.status == 'achieved' %}bg-success{% elif goal.status == 'overdue' %}bg-danger{% else %}bg-primary{% endif %}" style="width: {{ goal.bar_percent }}%"></div>
+            </div>
+
+            <div class="ft-meter-foot">
+                <span class="small ft-muted">{% if goal.remaining %}{{ goal.remaining }} {{ goal.currency }} to go{% else %}Target reached 🎉{% endif %}</span>
+                <div class="d-flex gap-1">
+                    <a href="{% url 'goal_detail' goal.pk %}" class="btn btn-sm btn-light-ft">Open</a>
+                    <a href="{% url 'goal_update' goal.pk %}" class="btn btn-sm btn-light-ft btn-icon" title="Edit"><i class="bi bi-pencil"></i><span class="visually-hidden">Edit</span></a>
+                    <a href="{% url 'goal_delete' goal.pk %}" class="btn btn-sm btn-soft-danger btn-icon" title="Delete"><i class="bi bi-trash3"></i><span class="visually-hidden">Delete</span></a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="ft-card">
+    <div class="ft-empty">
+        <div class="ft-empty-icon"><i class="bi bi-piggy-bank"></i></div>
+        <h3>No savings goals yet</h3>
+        <p>Saving for a laptop, a trip or an emergency fund? Create a goal and add to it whenever you can.</p>
+        <a href="{% url 'goal_create' %}" class="btn btn-ft"><i class="bi bi-plus-lg me-1"></i>Create your first goal</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

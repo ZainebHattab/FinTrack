@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if budget %}Edit budget{% else %}New budget{% endif %}{% endblock %}
+
+{% block content %}
+<div class="ft-page-head">
+    <div>
+        <div class="ft-breadcrumb"><a href="{% url 'budget_list' %}"><i class="bi bi-arrow-left me-1"></i>Budgets</a></div>
+        <h1 class="ft-page-title">{% if budget %}Edit budget{% else %}New budget{% endif %}</h1>
+        <p class="ft-page-sub">Only expenses in the budget's currency, category and month count towards it.</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-7 col-xl-6">
+        <div class="ft-card">
+            <div class="card-body">
+                <form method="post" action="" class="ft-form" novalidate>
+                    {% csrf_token %}
+                    {{ form.non_field_errors }}
+
+                    {% include 'partials/field.html' with field=form.category %}
+                    <div class="row">
+                        <div class="col-sm-6">{% include 'partials/field.html' with field=form.month %}</div>
+                        <div class="col-sm-6">{% include 'partials/field.html' with field=form.currency %}</div>
+                    </div>
+                    {% include 'partials/field.html' with field=form.limit_amount label='Monthly limit' %}
+
+                    <div class="ft-form-actions">
+                        <button type="submit" class="btn btn-ft">{% if budget %}Save changes{% else %}Create budget{% endif %}</button>
+                        <a href="{% url 'budget_list' %}" class="btn btn-light-ft">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

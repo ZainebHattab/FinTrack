@@ -3,43 +3,48 @@
 {% block title %}{% if transaction %}Edit transaction{% else %}New transaction{% endif %}{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-3">{% if transaction %}Edit transaction{% else %}New transaction{% endif %}</h1>
+<div class="ft-page-head">
+    <div>
+        <div class="ft-breadcrumb"><a href="{% url 'transaction_list' %}"><i class="bi bi-arrow-left me-1"></i>Transactions</a></div>
+        <h1 class="ft-page-title">{% if transaction %}Edit transaction{% else %}New transaction{% endif %}</h1>
+        <p class="ft-page-sub">Income or expense is decided by the category you choose.</p>
+    </div>
+</div>
 
-<form method="post" action="">
-  {% csrf_token %}
-  {{ form.non_field_errors }}
+<div class="row">
+    <div class="col-lg-7 col-xl-6">
+        <div class="ft-card">
+            <div class="card-body">
+                <form method="post" action="" class="ft-form" novalidate>
+                    {% csrf_token %}
+                    {{ form.non_field_errors }}
 
-  <div class="mb-3">
-    <label for="{{ form.account.id_for_label }}" class="form-label">Account</label>
-    {{ form.account }}
-    {{ form.account.errors }}
-  </div>
+                    <div class="row">
+                        <div class="col-sm-6">{% include 'partials/field.html' with field=form.account %}</div>
+                        <div class="col-sm-6">{% include 'partials/field.html' with field=form.category %}</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-sm-6">{% include 'partials/field.html' with field=form.amount %}</div>
+                        <div class="col-sm-6">{% include 'partials/field.html' with field=form.date %}</div>
+                    </div>
+                    {% include 'partials/field.html' with field=form.description %}
 
-  <div class="mb-3">
-    <label for="{{ form.category.id_for_label }}" class="form-label">Category</label>
-    {{ form.category }}
-    {{ form.category.errors }}
-  </div>
-
-  <div class="mb-3">
-    <label for="{{ form.amount.id_for_label }}" class="form-label">Amount</label>
-    {{ form.amount }}
-    {{ form.amount.errors }}
-  </div>
-
-  <div class="mb-3">
-    <label for="{{ form.date.id_for_label }}" class="form-label">Date</label>
-    {{ form.date }}
-    {{ form.date.errors }}
-  </div>
-
-  <div class="mb-3">
-    <label for="{{ form.description.id_for_label }}" class="form-label">Description</label>
-    {{ form.description }}
-    {{ form.description.errors }}
-  </div>
-
-  <button type="submit" class="btn btn-primary">Save</button>
-  <a href="{% url 'transaction_list' %}" class="btn btn-secondary">Cancel</a>
-</form>
+                    <div class="ft-form-actions">
+                        <button type="submit" class="btn btn-ft">{% if transaction %}Save changes{% else %}Add transaction{% endif %}</button>
+                        <a href="{% url 'transaction_list' %}" class="btn btn-light-ft">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5 col-xl-4 mt-3 mt-lg-0">
+        <div class="ft-card">
+            <div class="card-body">
+                <h2 class="ft-card-title mb-2"><i class="bi bi-lightbulb me-1 text-warning"></i>Tip</h2>
+                <p class="small ft-muted mb-2">The amount is always positive. A category like <strong>Food</strong> makes it an expense, <strong>Salary</strong> makes it income.</p>
+                <p class="small ft-muted mb-0">Missing a category? <a href="{% url 'category_create' %}">Create one</a>.</p>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

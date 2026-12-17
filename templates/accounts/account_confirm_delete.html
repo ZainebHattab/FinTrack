@@ -1,0 +1,12 @@
+{% extends 'partials/confirm_delete_base.html' %}
+
+{% block title %}Delete account{% endblock %}
+{% block heading %}Delete this account?{% endblock %}
+{% block warning %}Deleting an account also deletes all of its transactions. This cannot be undone.{% endblock %}
+{% block cancel_url %}{% url 'account_list' %}{% endblock %}
+
+{% block details %}
+<li><span>Name</span><span>{{ account.name }}</span></li>
+<li><span>Type</span><span>{{ account.get_type_display }}</span></li>
+<li><span>Balance</span><span>{{ account.balance }} {{ account.currency }}</span></li>
+{% endblock %}

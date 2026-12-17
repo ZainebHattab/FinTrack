@@ -1,0 +1,12 @@
+{% extends 'partials/confirm_delete_base.html' %}
+
+{% block title %}Delete budget{% endblock %}
+{% block heading %}Delete this budget?{% endblock %}
+{% block warning %}Deleting a budget also deletes its alerts. Your transactions are not affected.{% endblock %}
+{% block cancel_url %}{% url 'budget_list' %}{% endblock %}
+
+{% block details %}
+<li><span>Category</span><span>{{ budget.category.name }}</span></li>
+<li><span>Month</span><span>{{ budget.month|date:"F Y" }}</span></li>
+<li><span>Limit</span><span>{{ budget.limit_amount }} {{ budget.currency }}</span></li>
+{% endblock %}

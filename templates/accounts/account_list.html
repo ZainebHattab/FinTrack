@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block title %}Accounts{% endblock %}
+
+{% block content %}
+<div class="ft-page-head">
+    <div>
+        <h1 class="ft-page-title">Accounts</h1>
+        <p class="ft-page-sub">Your cash, bank, savings and card accounts. Balances include every transaction.</p>
+    </div>
+    <a href="{% url 'account_create' %}" class="btn btn-ft"><i class="bi bi-plus-lg me-1"></i>Add account</a>
+</div>
+
+{% if accounts %}
+<div class="row g-3">
+    {% for account in accounts %}
+    <div class="col-sm-6 col-xl-4">
+        <div class="ft-card ft-account">
+            <div class="d-flex align-items-center justify-content-between">
+                {% include 'partials/account_icon.html' with type=account.type %}
+                <span class="ft-pill ft-tone-navy">{{ account.currency }}</span>
+            </div>
+            <div class="mt-3">
+                <div class="ft-account-type">{{ account.get_type_display }}</div>
+                <div class="ft-account-name">{{ account.name }}</div>
+            </div>
+            <div class="ft-account-balance {% if account.balance < 0 %}negative{% endif %}">
+                {{ account.balance }} <small class="fs-6 fw-semibold ft-muted">{{ account.currency }}</small>
+            </div>
+            <div class="ft-account-actions">
+                <a href="{% url 'transaction_create' %}?account={{ account.pk }}" class="btn btn-sm btn-light-ft"><i class="bi bi-plus-lg me-1"></i>Transaction</a>
+                <a href="{% url 'transaction_list' %}?account={{ account.pk }}" class="btn btn-sm btn-light-ft">History</a>
+                <div class="ms-auto d-flex gap-1">
+                    <a href="{% url 'account_update' account.pk %}" class="btn btn-sm btn-light-ft btn-icon" title="Edit"><i class="bi bi-pencil"></i><span class="visually-hidden">Edit</span></a>
+                    <a href="{% url 'account_delete' account.pk %}" class="btn btn-sm btn-soft-danger btn-icon" title="Delete"><i class="bi bi-trash3"></i><span class="visually-hidden">Delete</span></a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="ft-card">
+    <div class="ft-empty">
+        <div class="ft-empty-icon"><i class="bi bi-wallet2"></i></div>
+        <h3>No accounts yet</h3>
+        <p>Add your first account, like your wallet cash or your bank account, to start tracking your money.</p>
+        <a href="{% url 'account_create' %}" class="btn btn-ft"><i class="bi bi-plus-lg me-1"></i>Add your first account</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

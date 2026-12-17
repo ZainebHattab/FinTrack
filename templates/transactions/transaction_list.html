@@ -3,125 +3,148 @@
 {% block title %}Transactions{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h3">Transactions</h1>
-  <div class="d-flex gap-2">
-    <a href="{% url 'transaction_export' %}{% if querystring %}?{{ querystring }}{% endif %}" class="btn btn-outline-secondary">Export CSV</a>
-    <a href="{% url 'transaction_import' %}" class="btn btn-outline-secondary">Import CSV</a>
-    <a href="{% url 'transaction_create' %}" class="btn btn-primary">Add transaction</a>
-  </div>
+<div class="ft-page-head">
+    <div>
+        <h1 class="ft-page-title">Transactions</h1>
+        <p class="ft-page-sub">Every income and expense across your accounts.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'transaction_export' %}{% if querystring %}?{{ querystring }}{% endif %}" class="btn btn-light-ft"><i class="bi bi-download me-1"></i>Export CSV</a>
+        <a href="{% url 'transaction_import' %}" class="btn btn-light-ft"><i class="bi bi-upload me-1"></i>Import CSV</a>
+        <a href="{% url 'transaction_create' %}" class="btn btn-ft"><i class="bi bi-plus-lg me-1"></i>Add transaction</a>
+    </div>
 </div>
 
-<form method="get" class="card card-body mb-3">
-  {{ filter_form.non_field_errors }}
-  <div class="row g-3">
-    <div class="col-md-4">
-      <label for="{{ filter_form.account.id_for_label }}" class="form-label">Account</label>
-      {{ filter_form.account }}
-      {{ filter_form.account.errors }}
+{# ---------- Filters ---------- #}
+<form method="get" class="ft-card mb-3">
+    <div class="card-body py-3">
+        {{ filter_form.non_field_errors }}
+        <div class="row g-2 align-items-end">
+            <div class="col-sm-6 col-lg">
+                <label for="{{ filter_form.account.id_for_label }}" class="form-label small">Account</label>
+                {{ filter_form.account }}
+                {{ filter_form.account.errors }}
+            </div>
+            <div class="col-sm-6 col-lg">
+                <label for="{{ filter_form.category.id_for_label }}" class="form-label small">Category</label>
+                {{ filter_form.category }}
+                {{ filter_form.category.errors }}
+            </div>
+            <div class="col-sm-4 col-lg">
+                <label for="{{ filter_form.type.id_for_label }}" class="form-label small">Type</label>
+                {{ filter_form.type }}
+                {{ filter_form.type.errors }}
+            </div>
+            <div class="col-sm-4 col-lg">
+                <label for="{{ filter_form.date_from.id_for_label }}" class="form-label small">From</label>
+                {{ filter_form.date_from }}
+                {{ filter_form.date_from.errors }}
+            </div>
+            <div class="col-sm-4 col-lg">
+                <label for="{{ filter_form.date_to.id_for_label }}" class="form-label small">To</label>
+                {{ filter_form.date_to }}
+                {{ filter_form.date_to.errors }}
+            </div>
+            <div class="col-12 col-lg-auto d-flex gap-2">
+                <button type="submit" class="btn btn-ft flex-fill"><i class="bi bi-funnel me-1"></i>Filter</button>
+                {% if querystring %}<a href="{% url 'transaction_list' %}" class="btn btn-light-ft" title="Clear filters"><i class="bi bi-x-lg"></i><span class="visually-hidden">Clear filters</span></a>{% endif %}
+            </div>
+        </div>
     </div>
-    <div class="col-md-4">
-      <label for="{{ filter_form.category.id_for_label }}" class="form-label">Category</label>
-      {{ filter_form.category }}
-      {{ filter_form.category.errors }}
-    </div>
-    <div class="col-md-4">
-      <label for="{{ filter_form.type.id_for_label }}" class="form-label">Type</label>
-      {{ filter_form.type }}
-      {{ filter_form.type.errors }}
-    </div>
-    <div class="col-md-4">
-      <label for="{{ filter_form.date_from.id_for_label }}" class="form-label">From</label>
-      {{ filter_form.date_from }}
-      {{ filter_form.date_from.errors }}
-    </div>
-    <div class="col-md-4">
-      <label for="{{ filter_form.date_to.id_for_label }}" class="form-label">To</label>
-      {{ filter_form.date_to }}
-      {{ filter_form.date_to.errors }}
-    </div>
-    <div class="col-md-4 d-flex align-items-end">
-      <button type="submit" class="btn btn-primary me-2">Filter</button>
-      <a href="{% url 'transaction_list' %}" class="btn btn-secondary">Reset</a>
-    </div>
-  </div>
 </form>
 
+{# ---------- Totals per currency ---------- #}
 {% if totals %}
-<div class="card mb-3">
-  <div class="card-header">Totals (per currency)</div>
-  <ul class="list-group list-group-flush">
+<div class="row g-3 mb-3">
     {% for t in totals %}
-    <li class="list-group-item">
-      <strong>{{ t.currency }}</strong>:
-      <span class="text-success">Income {{ t.income }}</span> |
-      <span class="text-danger">Expense {{ t.expense }}</span> |
-      <span class="{% if t.net >= 0 %}text-success{% else %}text-danger{% endif %}">Net {{ t.net }}</span>
-    </li>
+    <div class="col-md-6 col-xl-4">
+        <div class="ft-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="ft-pill ft-tone-navy">{{ t.currency }}</span>
+                <span class="small ft-muted">Filtered totals</span>
+            </div>
+            <div class="d-flex justify-content-between gap-2 ft-num">
+                <div><div class="small ft-muted">Income</div><div class="fw-bold text-success">+{{ t.income|floatformat:2 }}</div></div>
+                <div><div class="small ft-muted">Expense</div><div class="fw-bold text-danger">−{{ t.expense|floatformat:2 }}</div></div>
+                <div class="text-end"><div class="small ft-muted">Net</div><div class="fw-bold {% if t.net < 0 %}text-danger{% else %}text-success{% endif %}">{{ t.net|floatformat:2 }}</div></div>
+            </div>
+        </div>
+    </div>
     {% endfor %}
-  </ul>
 </div>
 {% endif %}
 
-{% if transactions %}
-<table class="table table-striped align-middle">
-  <thead>
-    <tr>
-      <th>Date</th>
-      <th>Account</th>
-      <th>Category</th>
-      <th>Description</th>
-      <th class="text-end">Amount</th>
-      <th class="text-end">Actions</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for transaction in transactions %}
-    <tr>
-      <td>{{ transaction.date }}</td>
-      <td>{{ transaction.account.name }}</td>
-      <td>{{ transaction.category.name }}</td>
-      <td>{{ transaction.description }}</td>
-      <td class="text-end {% if transaction.type == 'income' %}text-success{% else %}text-danger{% endif %}">
-        {% if transaction.type == 'income' %}+{% else %}-{% endif %}{{ transaction.amount }} {{ transaction.currency }}
-      </td>
-      <td class="text-end">
-        <a href="{% url 'transaction_update' transaction.pk %}" class="btn btn-sm btn-outline-secondary">Edit</a>
-        <a href="{% url 'transaction_delete' transaction.pk %}" class="btn btn-sm btn-outline-danger">Delete</a>
-      </td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
+{# ---------- Table ---------- #}
+<div class="ft-card">
+    {% if transactions %}
+    <div class="table-responsive">
+        <table class="table ft-table">
+            <thead>
+                <tr>
+                    <th>Transaction</th>
+                    <th>Account</th>
+                    <th>Date</th>
+                    <th class="text-end">Amount</th>
+                    <th class="text-end"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for transaction in transactions %}
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="ft-tx-icon {% if transaction.type == 'income' %}ft-tone-green{% else %}ft-tone-red{% endif %}">
+                                <i class="bi {% if transaction.type == 'income' %}bi-arrow-down-left{% else %}bi-arrow-up-right{% endif %}"></i>
+                            </span>
+                            <div>
+                                <div class="fw-semibold">{{ transaction.category.name }}</div>
+                                <div class="small ft-muted">{{ transaction.description|default:transaction.get_type_display }}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td>{{ transaction.account.name }}</td>
+                    <td class="text-nowrap ft-muted">{{ transaction.date|date:"d M Y" }}</td>
+                    <td class="text-end ft-amount {{ transaction.type }}">
+                        {% if transaction.type == 'income' %}+{% else %}−{% endif %}{{ transaction.amount }} <span class="small">{{ transaction.currency }}</span>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'transaction_update' transaction.pk %}" class="btn btn-sm btn-light-ft btn-icon" title="Edit"><i class="bi bi-pencil"></i><span class="visually-hidden">Edit</span></a>
+                        <a href="{% url 'transaction_delete' transaction.pk %}" class="btn btn-sm btn-soft-danger btn-icon" title="Delete"><i class="bi bi-trash3"></i><span class="visually-hidden">Delete</span></a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
 
-{% if is_paginated %}
-<nav aria-label="Transactions pages">
-  <ul class="pagination">
-    {% if page_obj.has_previous %}
-    <li class="page-item">
-      <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
-    </li>
+    {% if is_paginated %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-top">
+        <span class="small ft-muted">Page {{ page_obj.number }} of {{ paginator.num_pages }} · {{ paginator.count }} transactions</span>
+        <nav aria-label="Transactions pages">
+            <ul class="pagination pagination-sm mb-0">
+                {% if page_obj.has_previous %}
+                <li class="page-item"><a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.previous_page_number }}" aria-label="Previous"><i class="bi bi-chevron-left"></i></a></li>
+                {% endif %}
+                {% for n in paginator.page_range %}
+                <li class="page-item {% if n == page_obj.number %}active{% endif %}">
+                    <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ n }}">{{ n }}</a>
+                </li>
+                {% endfor %}
+                {% if page_obj.has_next %}
+                <li class="page-item"><a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.next_page_number }}" aria-label="Next"><i class="bi bi-chevron-right"></i></a></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
     {% endif %}
 
-    {% for n in paginator.page_range %}
-    <li class="page-item {% if n == page_obj.number %}active{% endif %}">
-      <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ n }}">{{ n }}</a>
-    </li>
-    {% endfor %}
-
-    {% if page_obj.has_next %}
-    <li class="page-item">
-      <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
-    </li>
+    {% else %}
+    <div class="ft-empty">
+        <div class="ft-empty-icon"><i class="bi bi-receipt"></i></div>
+        <h3>{% if querystring %}No transactions match these filters{% else %}No transactions yet{% endif %}</h3>
+        <p>{% if querystring %}Try changing or clearing the filters.{% else %}Record your first income or expense, or import a CSV file.{% endif %}</p>
+        <a href="{% url 'transaction_create' %}" class="btn btn-ft"><i class="bi bi-plus-lg me-1"></i>Add a transaction</a>
+    </div>
     {% endif %}
-  </ul>
-</nav>
-{% endif %}
-
-{% else %}
-<div class="text-center text-muted py-5">
-  <p>No transactions found.</p>
-  <a href="{% url 'transaction_create' %}" class="btn btn-primary">Add your first transaction</a>
 </div>
-{% endif %}
 {% endblock %}

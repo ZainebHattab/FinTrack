@@ -1,54 +1,59 @@
 {% extends 'base.html' %}
 
-{% block title %}Profile{% endblock %}
+{% block title %}My profile{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-8 col-lg-6">
-        <div class="card ft-card">
-            <div class="card-body">
-                <h2 class="ft-title mb-1">My profile</h2>
-                <p class="ft-subtitle mb-4">
-                    Signed in as <strong>{{ user.username }}</strong>
-                </p>
+<div class="ft-page-head">
+    <div>
+        <h1 class="ft-page-title">My profile</h1>
+        <p class="ft-page-sub">Your personal details and preferences.</p>
+    </div>
+</div>
 
-                <form method="post">
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="ft-card text-center">
+            <div class="card-body p-4">
+                <span class="ft-avatar mx-auto mb-3" style="width:72px;height:72px;font-size:1.75rem;">{{ user.username|first|upper }}</span>
+                <h2 class="h5 ft-title mb-0">{% if user.first_name or user.last_name %}{{ user.first_name }} {{ user.last_name }}{% else %}{{ user.username }}{% endif %}</h2>
+                <p class="ft-muted mb-3">@{{ user.username }}</p>
+                <ul class="ft-detail-list text-start">
+                    <li><span>Email</span><span>{{ user.email|default:"—" }}</span></li>
+                    <li><span>Member since</span><span>{{ user.date_joined|date:"M Y" }}</span></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="ft-card">
+            <div class="ft-card-head"><h2 class="ft-card-title">Edit details</h2></div>
+            <div class="card-body">
+                <form method="post" class="ft-form" novalidate>
                     {% csrf_token %}
                     {{ form.non_field_errors }}
 
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            {{ form.first_name.label_tag }}
-                            {{ form.first_name }}
-                            {{ form.first_name.errors }}
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            {{ form.last_name.label_tag }}
-                            {{ form.last_name }}
-                            {{ form.last_name.errors }}
-                        </div>
-                    </div>
-
                     <div class="mb-3">
-                        {{ form.email.label_tag }}
-                        {{ form.email }}
-                        {{ form.email.errors }}
+                        <span class="form-label d-block">Username</span>
+                        <input type="text" class="form-control" value="{{ user.username }}" disabled aria-label="Username (cannot be changed)">
+                        <span class="form-text">Your username cannot be changed.</span>
                     </div>
 
                     <div class="row">
-                        <div class="col-md-6 mb-3">
-                            {{ form.currency.label_tag }}
-                            {{ form.currency }}
-                            {{ form.currency.errors }}
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            {{ form.monthly_income.label_tag }}
-                            {{ form.monthly_income }}
-                            {{ form.monthly_income.errors }}
-                        </div>
+                        <div class="col-md-6">{% include 'partials/field.html' with field=form.first_name %}</div>
+                        <div class="col-md-6">{% include 'partials/field.html' with field=form.last_name %}</div>
                     </div>
 
-                    <button type="submit" class="btn btn-ft mt-2">Save changes</button>
+                    {% include 'partials/field.html' with field=form.email %}
+
+                    <div class="row">
+                        <div class="col-md-6">{% include 'partials/field.html' with field=form.currency label='Preferred currency' %}</div>
+                        <div class="col-md-6">{% include 'partials/field.html' with field=form.monthly_income %}</div>
+                    </div>
+
+                    <div class="ft-form-actions">
+                        <button type="submit" class="btn btn-ft">Save changes</button>
+                    </div>
                 </form>
             </div>
         </div>
